@@ -143,7 +143,7 @@ test('the log keeps the last eight events, the reply marked as the person', asyn
 
   expect(lines).not.toContain('note 2')
   expect(lines).toContain('note 3')
-  expect(lines).toContain('ship it')
+  expect(lines).toContain('"ship it"')
   expect(await whoIn(ui)).toEqual([...Array.from({ length: 7 }, () => 'muted ME'), 'tint YOU'])
   expect(await drawnIn(ui, /<text class="tint who"[^>]*font-weight="(\d+)">YOU</g)).toEqual(['700'])
   await ui.unmount()
@@ -452,9 +452,11 @@ test('an open row draws its note uncut and its log in the card, empty events lef
   expect(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1])).toBeGreaterThan(64)
   expect(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1]).toBe(String(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1]) - 1))
   expect(noteLines.join(' ')).toBe(note)
-  expect(logLines).toHaveLength(4)
-  expect(logLines[0]).toBe('ship it')
-  expect(logLines[3]?.endsWith('…')).toBe(true)
+  expect(logLines).toHaveLength(3)
+  expect(logLines[0]).toBe('"ship it"')
+  expect([...(logLines[1] ?? '')]).toHaveLength(78)
+  expect([...`${logLines[1]}${logLines[2]}`]).toHaveLength(90)
+  expect(logLines[2]?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
   expect(row(STRAND, [{ at: 0, by: 'agent', text: '' }], 0, 100, true)).not.toMatch(/class="rule"/)
 })
@@ -472,6 +474,23 @@ test('the axis shows both ends under five minutes and five ticks past it', () =>
   expect(ticksOf(0, 10 * 60_000)).toHaveLength(5)
   expect([...axis(0, 10 * 60_000).matchAll(/<text /g)]).toHaveLength(5)
   expect(axis(0, 1)).toMatch(/viewBox="0 0 720 18"/)
+})
+
+test('the tool asks for short titles and notes', async ($, on) => {
+  const told: string[] = []
+  on('command.register', () => ({ value: { command: 'strands' } }))
+  on('tool.register', (_, e) => {
+    told.push(e.description)
+
+    return { value: { tool: TOOL } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  expect(told[0]).toMatch(/`title`: a noun phrase of two to four words/)
+  expect(told[0]).toMatch(/`note`: one short line, under 60 characters/)
+  expect(told[0]?.length).toBeLessThan(4096)
 })
 
 test('a call with no strands is refused', async ($, on) => {

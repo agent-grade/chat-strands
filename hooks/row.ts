@@ -17,6 +17,7 @@ const LEFT_W = BARS_X - 6
 const CHAR_PX = 6.6
 const FIVE_MINUTES = 5 * 60_000
 const NOTE_CHARS = 90
+const LOG_TEXT_CHARS = 90
 const LOG_CHARS = 78
 const LOG_LINES_EACH = 3
 const LINE_H = 20
@@ -79,7 +80,18 @@ export const wrap = (text: string, chars: number, most = Infinity): string[] => 
   return kept
 }
 
-export const logOf = (events: Touch[]): Touch[] => events.filter(one => one.text !== '').slice(-LOG_EVENTS)
+const ACTIONS = ['resolved', 'pinned', 'unpinned']
+
+const lineOf = (one: Touch): string =>
+  one.by === 'person' && !ACTIONS.includes(one.text)
+    ? `"${cut(one.text, LOG_TEXT_CHARS - 2)}"`
+    : cut(one.text, LOG_TEXT_CHARS)
+
+export const logOf = (events: Touch[]): Touch[] =>
+  events
+    .filter(one => one.text !== '')
+    .slice(-LOG_EVENTS)
+    .map(one => ({ ...one, text: lineOf(one) }))
 
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

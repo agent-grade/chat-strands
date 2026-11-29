@@ -11,7 +11,10 @@ export type Strand = {
 export type Touch = {
   at: number
   by: 'agent' | 'person'
+  text: string
 }
+
+export type Order = 'started' | 'pull'
 
 declare module 'claude-code' {
   interface PluginState {
@@ -20,6 +23,8 @@ declare module 'claude-code' {
       closed: Shaped<string[]>
       pins: Shaped<Record<string, boolean>>
       touches: Shaped<Record<string, Touch[]>>
+      opened: string
+      order: Order
       drawn: number
     }
   }

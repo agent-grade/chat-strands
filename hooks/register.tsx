@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
-import type { Strand, Touch } from '../types'
-import { HEIGHT, clockOf, lane, spark } from './lane'
+import type { Order, Strand, Touch } from '../types'
+import { axis, clockOf, cut, liftOf, row } from './row'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -52,14 +52,23 @@ const pins = atom({ plugin: 'strands', key: 'pins' } as const, {}, {
 const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
   shape: 'touches-1',
 })
+const opened = atom({ plugin: 'strands', key: 'opened' } as const, '')
+const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 
 const TOUCHES_KEPT = 60
-const CELL_PX = 8
+const TEXT_CHARS = 140
+const LOG_LINES = 8
+const GUTTER = 3
+const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
+type Mark = { id: string; text: string }
 
-const touch = async ($: Engine, ids: string[], by: Touch['by']) => {
+const eventsOf = (marks: Record<string, Touch[]>, id: string): Touch[] =>
+  (marks[id] ?? []).map(one => ({ ...one, text: one.text ?? '' }))
+
+const touch = async ($: Engine, ids: Mark[], by: Touch['by']) => {
   if (ids.length === 0) {
     return
   }
@@ -68,9 +77,25 @@ const touch = async ($: Engine, ids: string[], by: Touch['by']) => {
   await update($, touches, now => ({
     ...now,
     ...Object.fromEntries(
-      ids.map(id => [id, [...(now[id] ?? []), { at, by }].slice(-TOUCHES_KEPT)]),
+      ids.map(({ id, text }) => [
+        id,
+        [...(now[id] ?? []), { at, by, text: cut(text, TEXT_CHARS) }].slice(-TOUCHES_KEPT),
+      ]),
     ),
   }))
+}
+
+const backfill = async ($: Engine) => {
+  const strands = await read($, list)
+  const marks = await read($, touches)
+
+  await touch(
+    $,
+    strands
+      .filter(one => !one.isDone && (marks[one.id] ?? []).length === 0)
+      .map(one => ({ id: one.id, text: one.note })),
+    'agent',
+  )
 }
 
 type Change = Partial<Omit<Strand, 'id' | 'isPinned'>> & { id: string }
@@ -105,6 +130,17 @@ const changesOf = (input: unknown): Change[] => {
   })
 }
 
+const textOf = (change: Change, was: Strand | undefined): string => {
+  if (change.note !== undefined && change.note !== was?.note) return change.note
+  if (change.isDone === true) return 'closed'
+  if (change.isWaiting !== undefined && change.isWaiting !== was?.isWaiting) {
+    return change.isWaiting ? 'waits on you' : 'no longer waits'
+  }
+  if (change.pull !== undefined && change.pull !== was?.pull) return `pull ${change.pull}`
+
+  return ''
+}
+
 const merge = (strands: Strand[], changes: Change[]): Strand[] => {
   const next = [...strands]
 
@@ -132,40 +168,25 @@ const merge = (strands: Strand[], changes: Change[]): Strand[] => {
 const rank = (strand: Strand): number =>
   (strand.isWaiting ? 10 : 0) + Math.max(strand.pull, strand.isPinned ? 3 : 0)
 
-const liftOf = (strand: Strand): string => {
-  const isAgents = strand.pull >= 2
+const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'merged'] as const
 
-  if (strand.isPinned) {
-    return isAgents ? 'lifted by both' : 'lifted by you'
-  }
-
-  return isAgents ? 'lifted by the agent' : ''
-}
-
-const PALETTE = [
-  { theme: 'claude', hex: '#D97757' },
-  { theme: 'suggestion', hex: '#5B8DEF' },
-  { theme: 'success', hex: '#3FA672' },
-  { theme: 'permission', hex: '#8C7BE8' },
-  { theme: 'planMode', hex: '#3FAFA8' },
-  { theme: 'merged', hex: '#B565D9' },
-] as const
-const BARS = '▂▄▆'
-
-const colorOf = (id: string) =>
+const themeOf = (id: string) =>
   PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length] ?? PALETTE[0]
 
-const altOf = (marks: Touch[]): string => {
-  const mine = marks.filter(one => one.by === 'person').length
-  const last = clockOf(Math.max(...marks.map(one => one.at)))
+const altOf = (strand: Strand, events: Touch[]): string => {
+  const mine = events.filter(one => one.by === 'person').length
+  const lift = liftOf(strand)
+  const last = events.length === 0 ? '' : `, last ${clockOf(Math.max(...events.map(one => one.at)))}`
 
-  return `${marks.length} ${marks.length === 1 ? 'event' : 'events'}, last ${last}, ${mine} by you`
-}
-
-const ticksOf = (from: number, to: number, columns: number): string[] => {
-  const count = columns >= 60 ? 5 : 3
-
-  return Array.from({ length: count }, (_, at) => clockOf(from + ((to - from) * at) / (count - 1)))
+  return [
+    strand.title,
+    strand.isWaiting ? 'waits on you' : '',
+    lift,
+    `pull ${strand.pull} of 3`,
+    `${events.length} ${events.length === 1 ? 'event' : 'events'}${last}, ${mine} by you`,
+  ]
+    .filter(part => part !== '')
+    .join(', ')
 }
 
 const countOf = (open: Strand[]): string => {
@@ -173,6 +194,11 @@ const countOf = (open: Strand[]): string => {
 
   return `${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you · ${open.length} open`
 }
+
+const ORDERS: { order: Order; label: string }[] = [
+  { order: 'started', label: 'when it started' },
+  { order: 'pull', label: 'how hard it pulls' },
+]
 
 const doneByPerson = async ($: Parameters<typeof read>[0]) => {
   const closedIds = await read($, closed)
@@ -212,6 +238,7 @@ export const register: Register = on => {
       inputSchema: SCHEMA,
       isDeferred: false,
     })
+    await backfill($)
 
     return next(e)
   })
@@ -231,13 +258,17 @@ export const register: Register = on => {
 
     const told = await doneByPerson($)
     const before = await read($, list)
-    const moved = changes.filter(change => {
+    const moved = changes.flatMap(change => {
       const was = before.find(one => one.id === change.id)
+      const isMoved =
+        was === undefined ||
+        Object.entries(change).some(([key, value]) => was[key as keyof Strand] !== value)
 
-      return was === undefined || Object.entries(change).some(([key, value]) => was[key as keyof Strand] !== value)
+      return isMoved ? [{ id: change.id, text: textOf(change, was) }] : []
     })
     const strands = await update($, list, now => merge(now, changes))
-    await touch($, moved.map(one => one.id), 'agent')
+    await touch($, moved, 'agent')
+    await backfill($)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
 
@@ -263,21 +294,24 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
     const { Box, Button, Input, Text } = elements
-    const Svg = 'Svg' in elements ? elements.Svg : undefined
+    const Svg = e.surface !== 'terminal' && 'Svg' in elements ? elements.Svg : undefined
     await read($, drawn)
     const strands = await read($, list)
     const marks = await read($, touches)
+    const sortBy = await read($, order)
     const now = await $.clock.now()
+    const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), now)
     const open = strands
       .filter(one => !one.isDone)
       .map((one, at) => ({ one, at }))
-      .sort((a, b) => rank(b.one) - rank(a.one) || a.at - b.at)
+      .sort((a, b) =>
+        (sortBy === 'started' ? startOf(a.one) - startOf(b.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
+      )
       .map(({ one }) => one)
+    const openedId = await read($, opened)
+    const shown = open.some(one => one.id === openedId) ? openedId : ''
     const closedCount = strands.length - open.length
-    const times = open.flatMap(one => (marks[one.id] ?? []).map(mark => mark.at))
-    const from = times.length > 0 ? Math.min(...times) : now
-    const trackCells = Math.max(e.props.bodyColumns - 4, 8)
-    const tint = (id: string) => (Svg === undefined ? colorOf(id).theme : colorOf(id).hex)
+    const from = Math.min(...open.map(startOf), now)
 
     const send = async (key: string, title: string | undefined, value: string) => {
       const text = value.trim()
@@ -288,7 +322,7 @@ export const register: Register = on => {
 
       drafts.delete(key)
       await update($, drawn, n => n + 1)
-      await touch($, title === undefined ? [] : [key], 'person')
+      await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
       void $.prompt.submit({
         text: title === undefined ? text : `[${title}] ${text}`,
         asUser: true,
@@ -298,18 +332,145 @@ export const register: Register = on => {
     const change = (id: string, to: Partial<Strand>) =>
       update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
 
+    const toggle = (id: string) => update($, opened, now => (now === id ? '' : id))
+
+    const head = (strand: Strand) => {
+      const isOpen = strand.id === shown
+      const toggler = (
+        <Box width={GUTTER} flexShrink={0}>
+          <Button
+            key={`open:${strand.id}`}
+            plain
+            dimColor
+            label={isOpen ? '▾' : '▸'}
+            onPress={() => toggle(strand.id)}
+          />
+        </Box>
+      )
+
+      if (Svg === undefined) {
+        return (
+          <Box gap={1}>
+            {toggler}
+            <Text color={themeOf(strand.id)}>●</Text>
+            <Box flexShrink={1}>
+              <Text weight="bold" wrap="truncate-end">
+                {strand.title}
+              </Text>
+            </Box>
+            {strand.isWaiting && <Text color="warning">waits on you</Text>}
+            <Box flexShrink={0}>
+              <Text color={themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
+              <Text color="inactive">{BARS.slice(strand.pull)}</Text>
+            </Box>
+          </Box>
+        )
+      }
+
+      return (
+        <Box gap={1} alignItems="center">
+          {toggler}
+          <Box flexGrow={1} flexShrink={1}>
+            <Svg
+              source={row(strand, eventsOf(marks, strand.id), from, now)}
+              alt={altOf(strand, eventsOf(marks, strand.id))}
+            />
+          </Box>
+        </Box>
+      )
+    }
+
+    const body = (strand: Strand) => (
+      <Box flexDirection="column" gap={1} paddingLeft={GUTTER + 1}>
+        <Box flexDirection="column">
+          {eventsOf(marks, strand.id)
+            .slice(-LOG_LINES)
+            .map(one => (
+              <Box gap={1}>
+                <Text mono dimColor tabular>
+                  {clockOf(one.at)}
+                </Text>
+                <Box width={3} flexShrink={0}>
+                  {one.by === 'person' ? (
+                    <Text weight="bold" color="suggestion">
+                      YOU
+                    </Text>
+                  ) : (
+                    <Text dimColor>ME</Text>
+                  )}
+                </Box>
+                <Text>{one.text}</Text>
+              </Box>
+            ))}
+        </Box>
+        <Box flexDirection="column" width="100%">
+          <Input
+            key={`reply:${strand.id}`}
+            placeholder="Reply in this strand"
+            submitLabel="send"
+            value={drafts.get(strand.id) ?? ''}
+            onInput={value => void drafts.set(strand.id, value)}
+            onSubmit={value => void send(strand.id, strand.title, value)}
+          />
+        </Box>
+        <Box gap={1}>
+          <Button
+            key={`resolve:${strand.id}`}
+            label="Resolve"
+            onPress={async () => {
+              await change(strand.id, { isDone: true })
+              await update($, closed, ids => [...ids, strand.id])
+              await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
+              await update($, opened, () => '')
+            }}
+          />
+          <Button
+            key={`pin:${strand.id}`}
+            label={strand.isPinned ? 'Unpin' : 'Pin'}
+            onPress={async () => {
+              await change(strand.id, { isPinned: !strand.isPinned })
+              await update($, pins, ({ [strand.id]: queued, ...rest }) =>
+                queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
+              )
+              await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
+            }}
+          />
+        </Box>
+      </Box>
+    )
+
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
         <Text dimColor>{open.length === 0 ? 'No strands yet.' : countOf(open)}</Text>
-        {times.length > 0 && (
-          <Box justifyContent="space-between" paddingX={2}>
-            {ticksOf(from, now, e.props.bodyColumns).map(tick => (
-              <Text dimColor tabular>
-                {tick}
-              </Text>
+        {open.length > 1 && (
+          <Box gap={1}>
+            {ORDERS.map(one => (
+              <Button
+                key={`order:${one.order}`}
+                label={one.label}
+                dimColor={one.order !== sortBy}
+                onPress={() => update($, order, () => one.order)}
+              />
             ))}
           </Box>
         )}
+        {Svg !== undefined && open.length > 0 && (
+          <Box gap={1}>
+            <Box width={GUTTER} flexShrink={0} />
+            <Box flexGrow={1} flexShrink={1}>
+              <Svg source={axis(from, now)} alt={`From ${clockOf(from)} to ${clockOf(now)}`} />
+            </Box>
+          </Box>
+        )}
+        <Box flexDirection="column" gap={Svg === undefined ? 0 : 1}>
+          {open.map(strand => (
+            <Box flexDirection="column" gap={1}>
+              {head(strand)}
+              {strand.id === shown && body(strand)}
+            </Box>
+          ))}
+        </Box>
+        {closedCount > 0 && <Text dimColor>{closedCount} closed</Text>}
         <Box flexDirection="column" width="100%">
           <Input
             key={NEW}
@@ -320,86 +481,6 @@ export const register: Register = on => {
             onSubmit={value => void send(NEW, undefined, value)}
           />
         </Box>
-        {open.map(strand => (
-          <Box
-            flexDirection="column"
-            borderStyle="round"
-            borderColor="subtle"
-            padding={1}
-            gap={1}
-          >
-            <Box flexDirection="column">
-              <Box justifyContent="space-between" gap={1}>
-                <Box gap={1} flexShrink={1}>
-                  <Text color={tint(strand.id)}>●</Text>
-                  <Text weight="bold" wrap="truncate-end">
-                    {strand.title}
-                  </Text>
-                </Box>
-                <Box flexShrink={0}>
-                  <Text color={tint(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
-                  <Text color="inactive">{BARS.slice(strand.pull)}</Text>
-                </Box>
-              </Box>
-              {(strand.isWaiting || liftOf(strand) !== '') && (
-                <Box gap={1} flexWrap="wrap">
-                  {strand.isWaiting && (
-                    <Text color="warning" weight="bold" inverse>
-                      {' waits on you '}
-                    </Text>
-                  )}
-                  {liftOf(strand) !== '' && <Text dimColor>{liftOf(strand)}</Text>}
-                </Box>
-              )}
-              {strand.note !== '' && <Text maxLines={2}>{strand.note}</Text>}
-            </Box>
-            {(marks[strand.id] ?? []).length > 0 &&
-              (Svg === undefined ? (
-                <Text color={tint(strand.id)} wrap="clip">
-                  {spark(marks[strand.id] ?? [], from, now, trackCells)}
-                </Text>
-              ) : (
-                <Svg
-                  source={lane(marks[strand.id] ?? [], from, now, trackCells * CELL_PX, tint(strand.id), true)}
-                  alt={altOf(marks[strand.id] ?? [])}
-                  height={HEIGHT}
-                />
-              ))}
-            <Box flexDirection="column" width="100%">
-              <Input
-                key={`reply:${strand.id}`}
-                placeholder="Reply in this strand"
-                submitLabel="send"
-                value={drafts.get(strand.id) ?? ''}
-                onInput={value => void drafts.set(strand.id, value)}
-                onSubmit={value => void send(strand.id, strand.title, value)}
-              />
-            </Box>
-            <Box gap={1}>
-              <Button
-                key={`resolve:${strand.id}`}
-                label="Resolve"
-                onPress={async () => {
-                  await change(strand.id, { isDone: true })
-                  await update($, closed, ids => [...ids, strand.id])
-                  await touch($, [strand.id], 'person')
-                }}
-              />
-              <Button
-                key={`pin:${strand.id}`}
-                label={strand.isPinned ? 'Unpin' : 'Pin'}
-                onPress={async () => {
-                  await change(strand.id, { isPinned: !strand.isPinned })
-                  await update($, pins, ({ [strand.id]: queued, ...rest }) =>
-                    queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
-                  )
-                  await touch($, [strand.id], 'person')
-                }}
-              />
-            </Box>
-          </Box>
-        ))}
-        {closedCount > 0 && <Text dimColor>{closedCount} closed</Text>}
       </Box>
     )
   })

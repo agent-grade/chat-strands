@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { CoreEngineInterface, Register } from 'claude-code'
 
-import type { Strand } from '../types'
+import type { Strand, Touch } from '../types'
+import { HEIGHT, clockOf, lane, spark } from './lane'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -48,7 +49,29 @@ const closed = atom({ plugin: 'strands', key: 'closed' } as const, [], {
 const pins = atom({ plugin: 'strands', key: 'pins' } as const, {}, {
   shape: 'pins-1',
 })
+const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
+  shape: 'touches-1',
+})
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
+
+const TOUCHES_KEPT = 60
+const CELL_PX = 8
+
+type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
+
+const touch = async ($: Engine, ids: string[], by: Touch['by']) => {
+  if (ids.length === 0) {
+    return
+  }
+
+  const at = await $.clock.now()
+  await update($, touches, now => ({
+    ...now,
+    ...Object.fromEntries(
+      ids.map(id => [id, [...(now[id] ?? []), { at, by }].slice(-TOUCHES_KEPT)]),
+    ),
+  }))
+}
 
 type Change = Partial<Omit<Strand, 'id' | 'isPinned'>> & { id: string }
 
@@ -119,11 +142,31 @@ const liftOf = (strand: Strand): string => {
   return isAgents ? 'lifted by the agent' : ''
 }
 
-const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'merged'] as const
+const PALETTE = [
+  { theme: 'claude', hex: '#D97757' },
+  { theme: 'suggestion', hex: '#5B8DEF' },
+  { theme: 'success', hex: '#3FA672' },
+  { theme: 'permission', hex: '#8C7BE8' },
+  { theme: 'planMode', hex: '#3FAFA8' },
+  { theme: 'merged', hex: '#B565D9' },
+] as const
 const BARS = '▂▄▆'
 
 const colorOf = (id: string) =>
-  PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length]
+  PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length] ?? PALETTE[0]
+
+const altOf = (marks: Touch[]): string => {
+  const mine = marks.filter(one => one.by === 'person').length
+  const last = clockOf(Math.max(...marks.map(one => one.at)))
+
+  return `${marks.length} ${marks.length === 1 ? 'event' : 'events'}, last ${last}, ${mine} by you`
+}
+
+const ticksOf = (from: number, to: number, columns: number): string[] => {
+  const count = columns >= 60 ? 5 : 3
+
+  return Array.from({ length: count }, (_, at) => clockOf(from + ((to - from) * at) / (count - 1)))
+}
 
 const countOf = (open: Strand[]): string => {
   const waiting = open.filter(one => one.isWaiting).length
@@ -187,7 +230,14 @@ export const register: Register = on => {
     }
 
     const told = await doneByPerson($)
+    const before = await read($, list)
+    const moved = changes.filter(change => {
+      const was = before.find(one => one.id === change.id)
+
+      return was === undefined || Object.entries(change).some(([key, value]) => was[key as keyof Strand] !== value)
+    })
     const strands = await update($, list, now => merge(now, changes))
+    await touch($, moved.map(one => one.id), 'agent')
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
 
@@ -211,15 +261,23 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const elements = $.ui.resolve(e)
+    const { Box, Button, Input, Text } = elements
+    const Svg = 'Svg' in elements ? elements.Svg : undefined
     await read($, drawn)
     const strands = await read($, list)
+    const marks = await read($, touches)
+    const now = await $.clock.now()
     const open = strands
       .filter(one => !one.isDone)
       .map((one, at) => ({ one, at }))
       .sort((a, b) => rank(b.one) - rank(a.one) || a.at - b.at)
       .map(({ one }) => one)
     const closedCount = strands.length - open.length
+    const times = open.flatMap(one => (marks[one.id] ?? []).map(mark => mark.at))
+    const from = times.length > 0 ? Math.min(...times) : now
+    const trackCells = Math.max(e.props.bodyColumns - 4, 8)
+    const tint = (id: string) => (Svg === undefined ? colorOf(id).theme : colorOf(id).hex)
 
     const send = async (key: string, title: string | undefined, value: string) => {
       const text = value.trim()
@@ -230,6 +288,7 @@ export const register: Register = on => {
 
       drafts.delete(key)
       await update($, drawn, n => n + 1)
+      await touch($, title === undefined ? [] : [key], 'person')
       void $.prompt.submit({
         text: title === undefined ? text : `[${title}] ${text}`,
         asUser: true,
@@ -242,6 +301,15 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
         <Text dimColor>{open.length === 0 ? 'No strands yet.' : countOf(open)}</Text>
+        {times.length > 0 && (
+          <Box justifyContent="space-between" paddingX={2}>
+            {ticksOf(from, now, e.props.bodyColumns).map(tick => (
+              <Text dimColor tabular>
+                {tick}
+              </Text>
+            ))}
+          </Box>
+        )}
         <Box flexDirection="column" width="100%">
           <Input
             key={NEW}
@@ -263,13 +331,13 @@ export const register: Register = on => {
             <Box flexDirection="column">
               <Box justifyContent="space-between" gap={1}>
                 <Box gap={1} flexShrink={1}>
-                  <Text color={colorOf(strand.id)}>●</Text>
+                  <Text color={tint(strand.id)}>●</Text>
                   <Text weight="bold" wrap="truncate-end">
                     {strand.title}
                   </Text>
                 </Box>
                 <Box flexShrink={0}>
-                  <Text color={colorOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
+                  <Text color={tint(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
                   <Text color="inactive">{BARS.slice(strand.pull)}</Text>
                 </Box>
               </Box>
@@ -285,6 +353,18 @@ export const register: Register = on => {
               )}
               {strand.note !== '' && <Text maxLines={2}>{strand.note}</Text>}
             </Box>
+            {(marks[strand.id] ?? []).length > 0 &&
+              (Svg === undefined ? (
+                <Text color={tint(strand.id)} wrap="clip">
+                  {spark(marks[strand.id] ?? [], from, now, trackCells)}
+                </Text>
+              ) : (
+                <Svg
+                  source={lane(marks[strand.id] ?? [], from, now, trackCells * CELL_PX, tint(strand.id), true)}
+                  alt={altOf(marks[strand.id] ?? [])}
+                  height={HEIGHT}
+                />
+              ))}
             <Box flexDirection="column" width="100%">
               <Input
                 key={`reply:${strand.id}`}
@@ -302,6 +382,7 @@ export const register: Register = on => {
                 onPress={async () => {
                   await change(strand.id, { isDone: true })
                   await update($, closed, ids => [...ids, strand.id])
+                  await touch($, [strand.id], 'person')
                 }}
               />
               <Button
@@ -312,6 +393,7 @@ export const register: Register = on => {
                   await update($, pins, ({ [strand.id]: queued, ...rest }) =>
                     queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
                   )
+                  await touch($, [strand.id], 'person')
                 }}
               />
             </Box>

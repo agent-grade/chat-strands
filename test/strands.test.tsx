@@ -1,4 +1,6 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+
+import { lane, spark } from '../hooks/lane'
 
 const PANE = {
   plugin: 'strands',
@@ -17,7 +19,8 @@ const PANE = {
 const TOOL = 'mcp__strands__update'
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
-test('the agent opens strands and the pane lists them, on every surface', async $ => {
+test('the agent opens strands and the pane lists them, on every surface', async ($, on) => {
+  mock.clock(on)
   await $.tool.call({
     tool: TOOL,
     strands: [
@@ -35,7 +38,8 @@ test('the agent opens strands and the pane lists them, on every surface', async 
   }
 })
 
-test('the cards draw at 40 columns on every surface', async $ => {
+test('the cards draw at 40 columns on every surface', async ($, on) => {
+  mock.clock(on)
   await $.tool.call({
     tool: TOOL,
     strands: [
@@ -64,6 +68,7 @@ test('the cards draw at 40 columns on every surface', async $ => {
 })
 
 test('a reply goes out as the person, addressed to its strand', async ($, on) => {
+  mock.clock(on)
   const sent: string[] = []
   on('prompt.submit', (_, e) => {
     sent.push(e.text)
@@ -90,6 +95,7 @@ test('a reply goes out as the person, addressed to its strand', async ($, on) =>
 })
 
 test('Resolve closes a strand and the next prompt tells the agent', async ($, on) => {
+  mock.clock(on)
   const told: string[] = []
   on('prompt.submit', (_, e) => {
     told.push(...(e.context ?? []))
@@ -131,7 +137,8 @@ test('Resolve closes a strand and the next prompt tells the agent', async ($, on
   )
 })
 
-test('a pinned strand rises above one the agent left low', async $ => {
+test('a pinned strand rises above one the agent left low', async ($, on) => {
+  mock.clock(on)
   await $.tool.call({
     tool: TOOL,
     strands: [
@@ -149,6 +156,7 @@ test('a pinned strand rises above one the agent left low', async $ => {
 })
 
 test('a pin reaches the next typed prompt, and a pin undone says nothing', async ($, on) => {
+  mock.clock(on)
   const told: string[] = []
   on('prompt.submit', (_, e) => {
     told.push(...(e.context ?? []))
@@ -181,7 +189,8 @@ test('a pin reaches the next typed prompt, and a pin undone says nothing', async
   ])
 })
 
-test("the tool's answer lists the strands the person pinned", async $ => {
+test("the tool's answer lists the strands the person pinned", async ($, on) => {
+  mock.clock(on)
   await $.tool.call({
     tool: TOOL,
     strands: [
@@ -204,7 +213,72 @@ test("the tool's answer lists the strands the person pinned", async $ => {
   expect(second.result).toBe('2 open, 0 closed. Pinned by the person: Beta.')
 })
 
-test('a call with no strands is refused', async $ => {
+test('a lane puts each event at its time, the person larger, the arrow only while open', () => {
+  const touches = [
+    { at: 0, by: 'agent' },
+    { at: 50, by: 'person' },
+    { at: 100, by: 'agent' },
+  ] as const
+  const open = lane([...touches], 0, 100, 200, '#123456', true)
+  const shut = lane([...touches], 0, 100, 200, '#123456', false)
+  const xs = [...open.matchAll(/class="(agent|person)" cx="([\d.]+)"/g)].map(m => [m[1], Number(m[2])])
+
+  expect(xs).toEqual([
+    ['agent', 7],
+    ['person', 96],
+    ['agent', 185],
+  ])
+  expect(open).toMatch(/viewBox="0 0 200 22"/)
+  expect(open).toMatch(/class="arrow"/)
+  expect(shut).not.toMatch(/class="arrow"/)
+  expect(open).not.toMatch(/<text/)
+  expect(lane([], 0, 100, 200, '#123456', true)).not.toMatch(/<circle/)
+})
+
+test('a sparkline marks the same events in cells', () => {
+  expect(
+    spark(
+      [
+        { at: 0, by: 'agent' },
+        { at: 100, by: 'person' },
+      ],
+      0,
+      100,
+      5,
+    ),
+  ).toBe('•···●')
+})
+
+test('the lanes draw on every surface, a track where Svg is and a sparkline where not', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', note: 'moved' }] })
+
+  const first = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await first.press({ key: 'pin:release' })
+  await first.unmount()
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    if (surface === 'terminal') {
+      expect(await ui.find({ type: 'Text', text: /^[•●·]+$/ })).toBeDefined()
+    } else {
+      const track = await ui.find({ type: 'Svg' })
+
+      expect(track?.props.alt).toMatch(/^3 events, last \d\d:\d\d, 1 by you$/)
+    }
+
+    expect(await ui.find({ type: 'Text', text: /^\d\d:\d\d$/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('a call with no strands is refused', async ($, on) => {
+  mock.clock(on)
   const answer = await $.tool.call({ tool: TOOL, strands: 'none' })
 
   expect(answer.deny).toMatch(/Give `strands`/)

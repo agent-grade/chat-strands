@@ -35,6 +35,34 @@ test('the agent opens strands and the pane lists them, on every surface', async 
   }
 })
 
+test('the cards draw at 40 columns on every surface', async $ => {
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      {
+        id: 'release',
+        title: 'A release title long enough to be cut at forty columns',
+        note: 'Needs a go.',
+        waits: true,
+        pull: 3,
+      },
+      { id: 'invoice', title: 'Invoice', pull: 1 },
+    ],
+  })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await ui.find({ type: 'Text', text: /^1 waits on you · 2 open$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^▂▄▆$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^▄▆$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /lifted by the agent/ })).toBeDefined()
+    expect(await ui.find({ key: 'reply:release' })).toBeDefined()
+    expect(await ui.find({ key: 'resolve:invoice' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
 test('a reply goes out as the person, addressed to its strand', async ($, on) => {
   const sent: string[] = []
   on('prompt.submit', (_, e) => {

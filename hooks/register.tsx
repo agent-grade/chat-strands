@@ -105,16 +105,26 @@ const merge = (strands: Strand[], changes: Change[]): Strand[] => {
 const rank = (strand: Strand): number =>
   (strand.isWaiting ? 10 : 0) + Math.max(strand.pull, strand.isPinned ? 3 : 0)
 
-const marksOf = (strand: Strand): string => {
+const liftOf = (strand: Strand): string => {
   const isAgents = strand.pull >= 2
-  const marks = [
-    strand.isWaiting ? 'waits on you' : '',
-    strand.isPinned && isAgents ? 'lifted by both' : '',
-    strand.isPinned && !isAgents ? 'lifted by you' : '',
-    !strand.isPinned && isAgents ? 'lifted by the agent' : '',
-  ]
 
-  return marks.filter(Boolean).join(' · ')
+  if (strand.isPinned) {
+    return isAgents ? 'lifted by both' : 'lifted by you'
+  }
+
+  return isAgents ? 'lifted by the agent' : ''
+}
+
+const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'merged'] as const
+const BARS = '▂▄▆'
+
+const colorOf = (id: string) =>
+  PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length]
+
+const countOf = (open: Strand[]): string => {
+  const waiting = open.filter(one => one.isWaiting).length
+
+  return `${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you · ${open.length} open`
 }
 
 const closedByPerson = async ($: Parameters<typeof read>[0]) => {
@@ -210,29 +220,61 @@ export const register: Register = on => {
       update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
 
     return (
-      <Box flexDirection="column">
-        <Input
-          key={NEW}
-          placeholder="A new thought, in no strand"
-          submitLabel="send"
-          value={drafts.get(NEW) ?? ''}
-          onInput={value => void drafts.set(NEW, value)}
-          onSubmit={value => void send(NEW, undefined, value)}
-        />
-        {open.length === 0 && <Text dimColor>No strands yet.</Text>}
+      <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
+        <Text dimColor>{open.length === 0 ? 'No strands yet.' : countOf(open)}</Text>
+        <Box flexDirection="column" width="100%">
+          <Input
+            key={NEW}
+            placeholder="A new thought, in no strand"
+            submitLabel="send"
+            value={drafts.get(NEW) ?? ''}
+            onInput={value => void drafts.set(NEW, value)}
+            onSubmit={value => void send(NEW, undefined, value)}
+          />
+        </Box>
         {open.map(strand => (
-          <Box flexDirection="column" marginTop={1}>
-            <Text bold>{strand.title}</Text>
-            {marksOf(strand) !== '' && <Text dimColor>{marksOf(strand)}</Text>}
-            {strand.note !== '' && <Text>{strand.note}</Text>}
-            <Input
-              key={`reply:${strand.id}`}
-              placeholder="Reply in this strand"
-              submitLabel="send"
-              value={drafts.get(strand.id) ?? ''}
-              onInput={value => void drafts.set(strand.id, value)}
-              onSubmit={value => void send(strand.id, strand.title, value)}
-            />
+          <Box
+            flexDirection="column"
+            borderStyle="round"
+            borderColor="subtle"
+            padding={1}
+            gap={1}
+          >
+            <Box flexDirection="column">
+              <Box justifyContent="space-between" gap={1}>
+                <Box gap={1} flexShrink={1}>
+                  <Text color={colorOf(strand.id)}>●</Text>
+                  <Text weight="bold" wrap="truncate-end">
+                    {strand.title}
+                  </Text>
+                </Box>
+                <Box flexShrink={0}>
+                  <Text color={colorOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
+                  <Text color="inactive">{BARS.slice(strand.pull)}</Text>
+                </Box>
+              </Box>
+              {(strand.isWaiting || liftOf(strand) !== '') && (
+                <Box gap={1} flexWrap="wrap">
+                  {strand.isWaiting && (
+                    <Text color="warning" weight="bold" inverse>
+                      {' waits on you '}
+                    </Text>
+                  )}
+                  {liftOf(strand) !== '' && <Text dimColor>{liftOf(strand)}</Text>}
+                </Box>
+              )}
+              {strand.note !== '' && <Text maxLines={2}>{strand.note}</Text>}
+            </Box>
+            <Box flexDirection="column" width="100%">
+              <Input
+                key={`reply:${strand.id}`}
+                placeholder="Reply in this strand"
+                submitLabel="send"
+                value={drafts.get(strand.id) ?? ''}
+                onInput={value => void drafts.set(strand.id, value)}
+                onSubmit={value => void send(strand.id, strand.title, value)}
+              />
+            </Box>
             <Box gap={1}>
               <Button
                 key={`resolve:${strand.id}`}

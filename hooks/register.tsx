@@ -12,7 +12,7 @@ const DESCRIPTION = [
   'Keeps the Strands pane beside the chat current: one strand per subject this conversation holds.',
   'Call it when a subject opens, moves, starts or stops waiting on the person, and when it ends.',
   'Each strand has a stable `id` (a short slug you choose once and reuse), a `title` and a `note`.',
-  '`title`: a noun phrase of two to four words naming the subject as a person would say it aloud ("The lint gate script", "PR 218"); no verbs, no status.',
+  '`title`: a noun phrase of two to four words naming the subject as a person would say it aloud ("The release checklist", "PR 218"); no verbs, no status.',
   '`note`: one short line, under 60 characters, saying where it stands now, as an event or a state ("PR 321 opened", "Approved; yours to merge"); no "Next:", no reasons, no hashes unless the hash is the news.',
   'When the person\'s own words moved it, the note may quote them, short, in double quotes.',
   'One strand per subject: split it when the subject forks, close it with `done` when it ends.',

@@ -14,6 +14,7 @@ const DESCRIPTION = [
   '`waits` is true while it cannot move without the person. `pull` is 0 to 3: how hard the strand pulls on you now.',
   '`done` closes it. Strands you leave out are kept as they are.',
   'A prompt that opens with `[title]` is the person answering in that strand.',
+  'A pinned strand is one the person lifted from their side; the answer lists them.',
 ].join(' ')
 
 const SCHEMA = {
@@ -43,6 +44,9 @@ const list = atom({ plugin: 'strands', key: 'list' } as const, [], {
 })
 const closed = atom({ plugin: 'strands', key: 'closed' } as const, [], {
   shape: 'closed-1',
+})
+const pins = atom({ plugin: 'strands', key: 'pins' } as const, {}, {
+  shape: 'pins-1',
 })
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 
@@ -127,20 +131,28 @@ const countOf = (open: Strand[]): string => {
   return `${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you · ${open.length} open`
 }
 
-const closedByPerson = async ($: Parameters<typeof read>[0]) => {
-  const ids = await read($, closed)
+const doneByPerson = async ($: Parameters<typeof read>[0]) => {
+  const closedIds = await read($, closed)
+  const pinned = await read($, pins)
 
-  if (ids.length === 0) {
+  if (closedIds.length === 0 && Object.keys(pinned).length === 0) {
     return undefined
   }
 
   const strands = await read($, list)
-  const titles = strands.filter(one => ids.includes(one.id)).map(one => one.title)
+  const titlesOf = (isIn: (one: Strand) => boolean) =>
+    strands.filter(isIn).map(one => one.title).join('; ')
+  const told = [
+    ['The person closed these strands in the Strands pane', titlesOf(one => closedIds.includes(one.id))],
+    ['The person pinned these strands in the Strands pane', titlesOf(one => !one.isDone && pinned[one.id] === true)],
+    ['The person unpinned', titlesOf(one => !one.isDone && pinned[one.id] === false)],
+  ]
+    .filter(([, titles]) => titles !== '')
+    .map(([lead, titles]) => `${lead}: ${titles}.`)
   await update($, closed, () => [])
+  await update($, pins, () => ({}))
 
-  return titles.length === 0
-    ? undefined
-    : `The person closed these strands in the Strands pane: ${titles.join('; ')}.`
+  return told.length === 0 ? undefined : told.join(' ')
 }
 
 export const register: Register = on => {
@@ -174,16 +186,24 @@ export const register: Register = on => {
       return { deny: 'Give `strands`: a list of { id, title, note, waits, pull, done }.' }
     }
 
-    const told = await closedByPerson($)
+    const told = await doneByPerson($)
     const strands = await update($, list, now => merge(now, changes))
-    const open = strands.filter(one => !one.isDone).length
-    const count = `${open} open, ${strands.length - open} closed.`
+    const open = strands.filter(one => !one.isDone)
+    const pinned = open.filter(one => one.isPinned).map(one => one.title)
 
-    return { result: told === undefined ? count : `${count} ${told}` }
+    return {
+      result: [
+        `${open.length} open, ${strands.length - open.length} closed.`,
+        told,
+        pinned.length > 0 ? `Pinned by the person: ${pinned.join('; ')}.` : undefined,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    }
   })
 
   on('prompt.submit', async ($, e, next) => {
-    const told = await closedByPerson($)
+    const told = await doneByPerson($)
 
     return told === undefined
       ? next(e)
@@ -287,7 +307,12 @@ export const register: Register = on => {
               <Button
                 key={`pin:${strand.id}`}
                 label={strand.isPinned ? 'Unpin' : 'Pin'}
-                onPress={() => change(strand.id, { isPinned: !strand.isPinned })}
+                onPress={async () => {
+                  await change(strand.id, { isPinned: !strand.isPinned })
+                  await update($, pins, ({ [strand.id]: queued, ...rest }) =>
+                    queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
+                  )
+                }}
               />
             </Box>
           </Box>

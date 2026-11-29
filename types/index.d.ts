@@ -13,6 +13,7 @@ declare module 'claude-code' {
     strands: {
       list: Shaped<Strand[]>
       closed: Shaped<string[]>
+      pins: Shaped<Record<string, boolean>>
       drawn: number
     }
   }

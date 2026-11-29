@@ -148,6 +148,62 @@ test('a pinned strand rises above one the agent left low', async $ => {
   await ui.unmount()
 })
 
+test('a pin reaches the next typed prompt, and a pin undone says nothing', async ($, on) => {
+  const told: string[] = []
+  on('prompt.submit', (_, e) => {
+    told.push(...(e.context ?? []))
+
+    return { text: e.text }
+  })
+
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Beta' },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  await ui.press({ key: 'pin:a' })
+  await ui.press({ key: 'pin:b' })
+  await ui.press({ key: 'pin:b' })
+  await $.prompt.submit({ text: 'typed' })
+  await ui.press({ key: 'pin:a' })
+  await $.prompt.submit({ text: 'typed again' })
+  await $.prompt.submit({ text: 'and again' })
+  await ui.unmount()
+
+  expect(told).toEqual([
+    'The person pinned these strands in the Strands pane: Alpha.',
+    'The person unpinned: Alpha.',
+  ])
+})
+
+test("the tool's answer lists the strands the person pinned", async $ => {
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Beta' },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  await ui.press({ key: 'pin:b' })
+  await ui.unmount()
+
+  const first = await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'moved' }] })
+  const second = await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'again' }] })
+
+  expect(first.result).toBe(
+    '2 open, 0 closed. The person pinned these strands in the Strands pane: Beta. Pinned by the person: Beta.',
+  )
+  expect(second.result).toBe('2 open, 0 closed. Pinned by the person: Beta.')
+})
+
 test('a call with no strands is refused', async $ => {
   const answer = await $.tool.call({ tool: TOOL, strands: 'none' })
 

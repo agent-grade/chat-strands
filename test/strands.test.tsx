@@ -128,6 +128,30 @@ test('the log keeps the last eight events, the reply marked as the person', asyn
   await ui.unmount()
 })
 
+test('a new strand logs its note, or what it opened with, never a change from nothing', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', waits: false, pull: 0 },
+      { id: 'b', title: 'Beta', waits: true },
+      { id: 'c', title: 'Gamma', note: 'set up' },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const lineOf = async (id: string) => {
+    await ui.press({ key: `open:${id}` })
+
+    return (await ui.findAll({ type: 'Text' })).map(one => one.text).filter(text => /^(no longer waits|pull 0|waits on you|set up)$/.test(text))
+  }
+
+  expect(await lineOf('a')).toEqual([])
+  expect(await lineOf('b')).toEqual(['waits on you'])
+  expect(await lineOf('c')).toEqual(['set up'])
+  await ui.unmount()
+})
+
 test('the order buttons sort by start or by pull', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000 })
 
@@ -366,6 +390,7 @@ test('a row cuts a long title, escapes it, and sizes the events by who made them
   expect(long).toMatch(/\.tint-line\{stroke:hsl\(\d+,58%,44%\)\}/)
   expect(long).toMatch(/@media \(prefers-color-scheme: dark\)\{.*\.tint\{fill:hsl\(\d+,62%,66%\)\}.*\.tint-line\{stroke:hsl\(\d+,62%,66%\)\}/)
   expect(long).toMatch(/class="tint arrow"/)
+  expect(long).toMatch(/<text class="title"[^>]*clip-path="url\(#left\)"/)
   expect(row({ ...STRAND, isDone: true }, [...events], 0, 100)).not.toMatch(/class="tint arrow"/)
 })
 

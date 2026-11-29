@@ -10,7 +10,8 @@ const TRACK_W = 437
 const TRACK_Y = 18
 const TRACK_H = 28
 const INSET = 12
-const ARROW = 8
+const ARROW = 18
+const LEFT_W = 259
 const CHAR_PX = 6.6
 const FIVE_MINUTES = 5 * 60_000
 
@@ -83,7 +84,8 @@ export const row = (strand: Strand, events: Touch[], from: number, to: number): 
   const parts = [
     `<rect class="card" x="0.5" y="0.5" width="${WIDTH - 1}" height="${ROW_HEIGHT - 1}" rx="10" stroke-width="1"/>`,
     '<circle class="tint" cx="20.5" cy="21.5" r="4.5"/>',
-    `<text class="title" x="32" y="27" font-size="16" font-weight="600">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
+    `<clipPath id="left"><rect width="${LEFT_W}" height="${ROW_HEIGHT}"/></clipPath>`,
+    `<text class="title" x="32" y="27" font-size="16" font-weight="600" clip-path="url(#left)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
   ]
   let x = 16
 
@@ -115,14 +117,15 @@ export const row = (strand: Strand, events: Touch[], from: number, to: number): 
   if (xs.length > 0) {
     const first = Math.min(...xs)
     const last = Math.max(...xs)
+    const end = strand.isDone ? last : last + 10
 
     parts.push(
-      `<line class="tint-line" x1="${first}" y1="${mid}" x2="${last}" y2="${mid}" stroke-width="4" stroke-opacity="0.45" stroke-linecap="round"/>`,
+      `<line class="tint-line" x1="${first}" y1="${mid}" x2="${end}" y2="${mid}" stroke-width="4" stroke-opacity="0.45" stroke-linecap="round"/>`,
     )
 
     if (!strand.isDone) {
       parts.push(
-        `<polygon class="tint arrow" points="${last + 2},${mid - 5} ${last + ARROW},${mid} ${last + 2},${mid + 5}" fill-opacity="0.45"/>`,
+        `<polygon class="tint arrow" points="${last + 10},${mid - 5} ${last + 17},${mid} ${last + 10},${mid + 5}" fill-opacity="0.45"/>`,
       )
     }
   }

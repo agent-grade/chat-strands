@@ -130,16 +130,26 @@ const changesOf = (input: unknown): Change[] => {
   })
 }
 
-const textOf = (change: Change, was: Strand | undefined): string => {
-  if (change.note !== undefined && change.note !== was?.note) return change.note
+const textOf = (change: Change, was: Strand): string => {
+  if (change.note !== undefined && change.note !== was.note) return change.note
   if (change.isDone === true) return 'closed'
-  if (change.isWaiting !== undefined && change.isWaiting !== was?.isWaiting) {
+  if (change.isWaiting !== undefined && change.isWaiting !== was.isWaiting) {
     return change.isWaiting ? 'waits on you' : 'no longer waits'
   }
-  if (change.pull !== undefined && change.pull !== was?.pull) return `pull ${change.pull}`
+  if (change.pull !== undefined && change.pull !== was.pull) return `pull ${change.pull}`
 
   return ''
 }
+
+const fresh = (id: string): Strand => ({
+  id,
+  title: id,
+  note: '',
+  pull: 0,
+  isWaiting: false,
+  isPinned: false,
+  isDone: false,
+})
 
 const merge = (strands: Strand[], changes: Change[]): Strand[] => {
   const next = [...strands]
@@ -150,15 +160,7 @@ const merge = (strands: Strand[], changes: Change[]): Strand[] => {
     if (at >= 0) {
       next[at] = { ...next[at], ...change } as Strand
     } else {
-      next.push({
-        title: change.id,
-        note: '',
-        pull: 0,
-        isWaiting: false,
-        isPinned: false,
-        isDone: false,
-        ...change,
-      })
+      next.push({ ...fresh(change.id), ...change })
     }
   }
 
@@ -264,7 +266,7 @@ export const register: Register = on => {
         was === undefined ||
         Object.entries(change).some(([key, value]) => was[key as keyof Strand] !== value)
 
-      return isMoved ? [{ id: change.id, text: textOf(change, was) }] : []
+      return isMoved ? [{ id: change.id, text: textOf(change, was ?? fresh(change.id)) }] : []
     })
     const strands = await update($, list, now => merge(now, changes))
     await touch($, moved, 'agent')
@@ -442,7 +444,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
         <Text dimColor>{open.length === 0 ? 'No strands yet.' : countOf(open)}</Text>
-        {open.length > 1 && (
+        {open.length > 0 && (
           <Box gap={1}>
             {ORDERS.map(one => (
               <Button

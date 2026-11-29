@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { TITLE_CHARS, axis, cut, row, ticksOf } from '../hooks/row'
+import { TITLE_CHARS, axis, cut, row, ticksOf, wrap } from '../hooks/row'
 
 const PANE = {
   plugin: 'strands',
@@ -17,6 +17,24 @@ const PANE = {
 } as const
 
 const TOOL = 'mcp__strands__update'
+
+type Mounted = {
+  findAll: (query: { type: string }) => Promise<{ text: string; props: Record<string, unknown> }[]>
+}
+
+const unescape = (text: string) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+const drawnIn = async (ui: Mounted, pattern: RegExp): Promise<string[]> =>
+  (await ui.findAll({ type: 'Svg' })).flatMap(one =>
+    [...String(one.props.source).matchAll(pattern)].map(m => unescape(m.slice(1).join(' '))),
+  )
+
+const linesIn = async (ui: Mounted, surface: string): Promise<string[]> =>
+  surface === 'terminal'
+    ? (await ui.findAll({ type: 'Text' })).map(one => one.text)
+    : drawnIn(ui, /<text class="title" x="(?:16|104)" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)
+
+const whoIn = (ui: Mounted) => drawnIn(ui, /<text class="(tint|muted) who"[^>]*>(ME|YOU)<\/text>/g)
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 const OLD = {
   id: 'old',
@@ -95,8 +113,8 @@ test('closed strands show no controls, and opening one closes the other', async 
 
     await ui.press({ key: 'open:a' })
     expect(await ui.find({ key: 'reply:a' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^first note$/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^ME$/ })).toBeDefined()
+    expect(await linesIn(ui, surface)).toContain('first note')
+    expect(surface === 'terminal' ? await ui.find({ type: 'Text', text: /^ME$/ }) : (await whoIn(ui))[0]).toBeDefined()
 
     await ui.press({ key: 'open:b' })
     expect(await ui.find({ key: 'reply:a' })).toBeUndefined()
@@ -121,10 +139,13 @@ test('the log keeps the last eight events, the reply marked as the person', asyn
   await ui.press({ key: 'open:a' })
   await ui.input({ key: 'reply:a', text: 'ship it' })
 
-  expect(await ui.find({ type: 'Text', text: /^note 2$/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /^note 3$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^ship it$/ })).toBeDefined()
-  expect((await ui.findAll({ type: 'Text', text: /^YOU$/ })).map(one => one.props.weight)).toEqual(['bold'])
+  const lines = await linesIn(ui, 'desktop')
+
+  expect(lines).not.toContain('note 2')
+  expect(lines).toContain('note 3')
+  expect(lines).toContain('ship it')
+  expect(await whoIn(ui)).toEqual([...Array.from({ length: 7 }, () => 'muted ME'), 'tint YOU'])
+  expect(await drawnIn(ui, /<text class="tint who"[^>]*font-weight="(\d+)">YOU</g)).toEqual(['700'])
   await ui.unmount()
 })
 
@@ -143,7 +164,7 @@ test('a new strand logs its note, or what it opened with, never a change from no
   const lineOf = async (id: string) => {
     await ui.press({ key: `open:${id}` })
 
-    return (await ui.findAll({ type: 'Text' })).map(one => one.text).filter(text => /^(no longer waits|pull 0|waits on you|set up)$/.test(text))
+    return drawnIn(ui, /<text class="title" x="104" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)
   }
 
   expect(await lineOf('a')).toEqual([])
@@ -204,9 +225,9 @@ test('a strand stored without events gets a lane, and old events read as no text
     expect.stringMatching(/^Bare, .*1 event, last \d\d:\d\d, 0 by you$/),
   ])
   await ui.press({ key: 'open:bare' })
-  expect(await ui.find({ type: 'Text', text: /^from yesterday$/ })).toBeDefined()
+  expect(await linesIn(ui, 'desktop')).toContain('from yesterday')
   await ui.press({ key: 'open:old' })
-  expect(await ui.find({ type: 'Text', text: /^ME$/ })).toBeDefined()
+  expect(await whoIn(ui)).toEqual([])
   await ui.unmount()
 })
 
@@ -301,7 +322,7 @@ test('a pinned strand rises above one the agent left low', async ($, on) => {
   const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
   expect(alts[1]).toMatch(/^Beta, lifted by you/)
-  expect(await ui.find({ type: 'Text', text: /^pinned$/ })).toBeDefined()
+  expect(await linesIn(ui, 'desktop')).toContain('pinned')
   await ui.unmount()
 })
 
@@ -408,6 +429,42 @@ test('a row carries the chip only while the strand waits, and its pull as lit ba
     [...idle.matchAll(/<rect class="(?:tint|off)" x="([\d.]+)" y="([\d.]+)" width="4" height="(\d+)"/g)].map(m => [m[1], Number(m[2]) + Number(m[3])]),
   )
   expect(waiting).not.toMatch(/<circle class="tint ring/)
+})
+
+test('an open row draws its note uncut and its log in the card, empty events left out', () => {
+  const note = 'word '.repeat(60).trim()
+  const long = 'x'.repeat(400)
+  const events = [
+    { at: 0, by: 'agent', text: '' },
+    { at: 50, by: 'person', text: 'ship it' },
+    { at: 100, by: 'agent', text: long },
+  ] as const
+  const shut = row({ ...STRAND, note }, [...events], 0, 100)
+  const open = row({ ...STRAND, note }, [...events], 0, 100, true)
+  const lines = [...open.matchAll(/<text class="title" x="(16|104)" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)]
+  const noteLines = lines.filter(m => m[1] === '16').map(m => m[2])
+  const logLines = lines.filter(m => m[1] === '104').map(m => m[2])
+
+  expect(shut).not.toMatch(/class="rule"/)
+  expect(shut).toMatch(/viewBox="0 0 720 64"/)
+  expect(open).toMatch(/class="rule"/)
+  expect(open).toMatch(/<g clip-path="url\(#inner\)">/)
+  expect(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1])).toBeGreaterThan(64)
+  expect(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1]).toBe(String(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1]) - 1))
+  expect(noteLines.join(' ')).toBe(note)
+  expect(logLines).toHaveLength(4)
+  expect(logLines[0]).toBe('ship it')
+  expect(logLines[3]?.endsWith('…')).toBe(true)
+  expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
+  expect(row(STRAND, [{ at: 0, by: 'agent', text: '' }], 0, 100, true)).not.toMatch(/class="rule"/)
+})
+
+test('wrap breaks on words, splits a word longer than a line, and caps the lines', () => {
+  expect(wrap('one two three', 7)).toEqual(['one two', 'three'])
+  expect(wrap('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij'])
+  expect(wrap('a\nb', 10)).toEqual(['a', 'b'])
+  expect(wrap('aa bb cc dd', 2, 2)).toEqual(['aa', 'b…'])
+  expect(wrap('', 10)).toEqual([])
 })
 
 test('the axis shows both ends under five minutes and five ticks past it', () => {

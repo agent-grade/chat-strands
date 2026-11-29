@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { axis, clockOf, cut, liftOf, row } from './row'
+import { axis, clockOf, cut, liftOf, logOf, row } from './row'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -58,7 +58,6 @@ const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 140
-const LOG_LINES = 8
 const GUTTER = 2
 const BARS = '▂▄▆'
 
@@ -175,7 +174,7 @@ const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'm
 const themeOf = (id: string) =>
   PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length] ?? PALETTE[0]
 
-const altOf = (strand: Strand, events: Touch[]): string => {
+const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
   const mine = events.filter(one => one.by === 'person').length
   const lift = liftOf(strand)
   const last = events.length === 0 ? '' : `, last ${clockOf(Math.max(...events.map(one => one.at)))}`
@@ -186,6 +185,7 @@ const altOf = (strand: Strand, events: Touch[]): string => {
     lift,
     `pull ${strand.pull} of 3`,
     `${events.length} ${events.length === 1 ? 'event' : 'events'}${last}, ${mine} by you`,
+    ...(isOpen ? [strand.note, ...logOf(events).map(one => `${clockOf(one.at)} ${one.by === 'person' ? 'you' : 'me'}: ${one.text}`)] : []),
   ]
     .filter(part => part !== '')
     .join(', ')
@@ -373,8 +373,8 @@ export const register: Register = on => {
           {toggler}
           <Box flexGrow={1} flexShrink={1}>
             <Svg
-              source={row(strand, eventsOf(marks, strand.id), from, now)}
-              alt={altOf(strand, eventsOf(marks, strand.id))}
+              source={row(strand, eventsOf(marks, strand.id), from, now, isOpen)}
+              alt={altOf(strand, eventsOf(marks, strand.id), isOpen)}
             />
           </Box>
         </Box>
@@ -383,10 +383,10 @@ export const register: Register = on => {
 
     const body = (strand: Strand) => (
       <Box flexDirection="column" gap={1} width="100%" paddingLeft={GUTTER + 1}>
-        <Box flexDirection="column">
-          {eventsOf(marks, strand.id)
-            .slice(-LOG_LINES)
-            .map(one => (
+        {Svg === undefined && strand.note !== '' && <Text>{strand.note}</Text>}
+        {Svg === undefined && (
+          <Box flexDirection="column">
+            {logOf(eventsOf(marks, strand.id)).map(one => (
               <Box gap={1}>
                 <Text mono dimColor tabular>
                   {clockOf(one.at)}
@@ -403,7 +403,8 @@ export const register: Register = on => {
                 <Text>{one.text}</Text>
               </Box>
             ))}
-        </Box>
+          </Box>
+        )}
         <Box width="100%">
           <Box flexDirection="column" flexGrow={1}>
             <Input

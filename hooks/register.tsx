@@ -342,8 +342,9 @@ export const register: Register = on => {
 
     const head = (strand: Strand) => {
       const isOpen = strand.id === shown
+      const isTall = isOpen && Svg !== undefined
       const toggler = (
-        <Box width={GUTTER} flexShrink={0} alignSelf="center">
+        <Box width={GUTTER} flexShrink={0} alignSelf={isTall ? 'flex-start' : 'center'} marginTop={isTall ? 1 : 0}>
           <Button
             key={`open:${strand.id}`}
             plain

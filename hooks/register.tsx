@@ -61,7 +61,7 @@ const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 
 const TOUCHES_KEPT = 60
-const TEXT_CHARS = 140
+const TEXT_CHARS = 90
 const GUTTER = 2
 const BARS = '▂▄▆'
 

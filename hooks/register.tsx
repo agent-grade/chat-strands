@@ -59,7 +59,7 @@ const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 140
 const LOG_LINES = 8
-const GUTTER = 3
+const GUTTER = 2
 const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
@@ -339,11 +339,10 @@ export const register: Register = on => {
     const head = (strand: Strand) => {
       const isOpen = strand.id === shown
       const toggler = (
-        <Box width={GUTTER} flexShrink={0}>
+        <Box width={GUTTER} flexShrink={0} alignSelf="center">
           <Button
             key={`open:${strand.id}`}
             plain
-            dimColor
             label={isOpen ? '▾' : '▸'}
             onPress={() => toggle(strand.id)}
           />
@@ -383,7 +382,7 @@ export const register: Register = on => {
     }
 
     const body = (strand: Strand) => (
-      <Box flexDirection="column" gap={1} paddingLeft={GUTTER + 1}>
+      <Box flexDirection="column" gap={1} width="100%" paddingLeft={GUTTER + 1}>
         <Box flexDirection="column">
           {eventsOf(marks, strand.id)
             .slice(-LOG_LINES)
@@ -405,15 +404,17 @@ export const register: Register = on => {
               </Box>
             ))}
         </Box>
-        <Box flexDirection="column" width="100%">
-          <Input
-            key={`reply:${strand.id}`}
-            placeholder="Reply in this strand"
-            submitLabel="send"
-            value={drafts.get(strand.id) ?? ''}
-            onInput={value => void drafts.set(strand.id, value)}
-            onSubmit={value => void send(strand.id, strand.title, value)}
-          />
+        <Box width="100%">
+          <Box flexDirection="column" flexGrow={1}>
+            <Input
+              key={`reply:${strand.id}`}
+              placeholder="Reply in this strand"
+              submitLabel="send"
+              value={drafts.get(strand.id) ?? ''}
+              onInput={value => void drafts.set(strand.id, value)}
+              onSubmit={value => void send(strand.id, strand.title, value)}
+            />
+          </Box>
         </Box>
         <Box gap={1}>
           <Button
@@ -450,6 +451,7 @@ export const register: Register = on => {
               <Button
                 key={`order:${one.order}`}
                 label={one.label}
+                variant="secondary"
                 dimColor={one.order !== sortBy}
                 onPress={() => update($, order, () => one.order)}
               />

@@ -11,7 +11,8 @@ const TRACK_Y = 18
 const TRACK_H = 28
 const INSET = 12
 const ARROW = 18
-const LEFT_W = 259
+const BARS_X = 247
+const LEFT_W = BARS_X - 6
 const CHAR_PX = 6.6
 const FIVE_MINUTES = 5 * 60_000
 
@@ -87,6 +88,7 @@ export const row = (strand: Strand, events: Touch[], from: number, to: number): 
     `<clipPath id="left"><rect width="${LEFT_W}" height="${ROW_HEIGHT}"/></clipPath>`,
     `<text class="title" x="32" y="27" font-size="16" font-weight="600" clip-path="url(#left)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
   ]
+  const bottom = TRACK_Y + TRACK_H / 2 + 7
   let x = 16
 
   if (strand.isWaiting) {
@@ -94,19 +96,18 @@ export const row = (strand: Strand, events: Touch[], from: number, to: number): 
 
     parts.push(
       `<rect class="chip" x="${x}" y="35" width="${width}" height="17" rx="4"/>`,
-      `<text class="chip-text" x="${x + 6}" y="47.5" font-size="12">${CHIP}</text>`,
+      `<text class="chip-text" x="${x + 6}" y="47.5" font-size="12" clip-path="url(#left)">${CHIP}</text>`,
     )
     x += width + 8
   }
 
   if (lift !== '') {
-    parts.push(`<text class="muted" x="${x}" y="47.5" font-size="12">${lift}</text>`)
-    x += lift.length * CHAR_PX + 8
+    parts.push(`<text class="muted" x="${x}" y="47.5" font-size="12" clip-path="url(#left)">${lift}</text>`)
   }
 
   ;[6, 10, 14].forEach((height, at) => {
     parts.push(
-      `<rect class="${at < strand.pull ? 'tint' : 'off'}" x="${x + at * 6}" y="${49 - height}" width="4" height="${height}" rx="1"/>`,
+      `<rect class="${at < strand.pull ? 'tint' : 'off'}" x="${BARS_X + at * 6}" y="${bottom - height}" width="4" height="${height}" rx="1"/>`,
     )
   })
 

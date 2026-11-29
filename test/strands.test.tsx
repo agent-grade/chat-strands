@@ -394,7 +394,7 @@ test('a row cuts a long title, escapes it, and sizes the events by who made them
   expect(row({ ...STRAND, isDone: true }, [...events], 0, 100)).not.toMatch(/class="tint arrow"/)
 })
 
-test('a row carries the chip only while the strand waits, and its pull as lit bars', () => {
+test('a row carries the chip only while the strand waits, and its pull as lit bars in one place', () => {
   const waiting = row(STRAND, [], 0, 100)
   const idle = row({ ...STRAND, isWaiting: false, pull: 0 }, [], 0, 100)
 
@@ -404,6 +404,9 @@ test('a row carries the chip only while the strand waits, and its pull as lit ba
   expect(idle).not.toMatch(/class="chip"/)
   expect([...waiting.matchAll(/<rect class="(tint|off)"/g)].map(m => m[1])).toEqual(['tint', 'tint', 'off'])
   expect([...idle.matchAll(/<rect class="(tint|off)"/g)].map(m => m[1])).toEqual(['off', 'off', 'off'])
+  expect([...waiting.matchAll(/<rect class="(?:tint|off)" x="([\d.]+)" y="([\d.]+)" width="4" height="(\d+)"/g)].map(m => [m[1], Number(m[2]) + Number(m[3])])).toEqual(
+    [...idle.matchAll(/<rect class="(?:tint|off)" x="([\d.]+)" y="([\d.]+)" width="4" height="(\d+)"/g)].map(m => [m[1], Number(m[2]) + Number(m[3])]),
+  )
   expect(waiting).not.toMatch(/<circle class="tint ring/)
 })
 

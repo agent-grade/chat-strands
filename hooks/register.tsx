@@ -1,0 +1,257 @@
+import { atom, read, update } from 'claude-code'
+import type { Register } from 'claude-code'
+
+import type { Strand } from '../types'
+
+const PANE = 'strands'
+const TOOL = 'mcp__strands__update'
+const NEW = 'new'
+
+const DESCRIPTION = [
+  'Keeps the Strands pane current: the subjects this conversation holds, as the person sees them beside the chat.',
+  'Call it when a subject opens, when its state changes, when it starts or stops waiting on the person, and when it closes.',
+  'Each strand has a stable `id` (a short slug you choose once and reuse), a `title` of a few words, and a one-line `note` saying where it stands.',
+  '`waits` is true while it cannot move without the person. `pull` is 0 to 3: how hard the strand pulls on you now.',
+  '`done` closes it. Strands you leave out are kept as they are.',
+  'A prompt that opens with `[title]` is the person answering in that strand.',
+].join(' ')
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    strands: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          note: { type: 'string' },
+          waits: { type: 'boolean' },
+          pull: { type: 'integer', minimum: 0, maximum: 3 },
+          done: { type: 'boolean' },
+        },
+        required: ['id'],
+      },
+    },
+  },
+  required: ['strands'],
+}
+
+const list = atom({ plugin: 'strands', key: 'list' } as const, [], {
+  shape: 'strands-1',
+})
+const closed = atom({ plugin: 'strands', key: 'closed' } as const, [], {
+  shape: 'closed-1',
+})
+const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
+
+type Change = Partial<Omit<Strand, 'id' | 'isPinned'>> & { id: string }
+
+const changesOf = (input: unknown): Change[] => {
+  if (!Array.isArray(input)) {
+    return []
+  }
+
+  return input.flatMap(one => {
+    if (typeof one !== 'object' || one === null) {
+      return []
+    }
+
+    const { id, title, note, waits, pull, done } = one as Record<string, unknown>
+
+    if (typeof id !== 'string' || id === '') {
+      return []
+    }
+
+    const change: Change = { id }
+
+    if (typeof title === 'string') change.title = title
+    if (typeof note === 'string') change.note = note
+    if (typeof waits === 'boolean') change.isWaiting = waits
+    if (typeof done === 'boolean') change.isDone = done
+    if (typeof pull === 'number') {
+      change.pull = Math.max(0, Math.min(3, Math.round(pull)))
+    }
+
+    return [change]
+  })
+}
+
+const merge = (strands: Strand[], changes: Change[]): Strand[] => {
+  const next = [...strands]
+
+  for (const change of changes) {
+    const at = next.findIndex(one => one.id === change.id)
+
+    if (at >= 0) {
+      next[at] = { ...next[at], ...change } as Strand
+    } else {
+      next.push({
+        title: change.id,
+        note: '',
+        pull: 0,
+        isWaiting: false,
+        isPinned: false,
+        isDone: false,
+        ...change,
+      })
+    }
+  }
+
+  return next
+}
+
+const rank = (strand: Strand): number =>
+  (strand.isWaiting ? 10 : 0) + Math.max(strand.pull, strand.isPinned ? 3 : 0)
+
+const marksOf = (strand: Strand): string => {
+  const isAgents = strand.pull >= 2
+  const marks = [
+    strand.isWaiting ? 'waits on you' : '',
+    strand.isPinned && isAgents ? 'lifted by both' : '',
+    strand.isPinned && !isAgents ? 'lifted by you' : '',
+    !strand.isPinned && isAgents ? 'lifted by the agent' : '',
+  ]
+
+  return marks.filter(Boolean).join(' · ')
+}
+
+const closedByPerson = async ($: Parameters<typeof read>[0]) => {
+  const ids = await read($, closed)
+
+  if (ids.length === 0) {
+    return undefined
+  }
+
+  const strands = await read($, list)
+  const titles = strands.filter(one => ids.includes(one.id)).map(one => one.title)
+  await update($, closed, () => [])
+
+  return titles.length === 0
+    ? undefined
+    : `The person closed these strands in the Strands pane: ${titles.join('; ')}.`
+}
+
+export const register: Register = on => {
+  const drafts = new Map<string, string>()
+
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'strands',
+      description: 'Show the conversation as strands in a pane',
+    })
+    await $.tool.register({
+      name: 'update',
+      description: DESCRIPTION,
+      inputSchema: SCHEMA,
+      isDeferred: false,
+    })
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'strands' }, async $ => {
+    await $.ui.open({ id: PANE, title: 'Strands' })
+
+    return { text: 'Strands pane opened.' }
+  })
+
+  on('tool.call', { tool: TOOL }, async ($, e) => {
+    const changes = changesOf((e as { strands?: unknown }).strands)
+
+    if (changes.length === 0) {
+      return { deny: 'Give `strands`: a list of { id, title, note, waits, pull, done }.' }
+    }
+
+    const told = await closedByPerson($)
+    const strands = await update($, list, now => merge(now, changes))
+    const open = strands.filter(one => !one.isDone).length
+    const count = `${open} open, ${strands.length - open} closed.`
+
+    return { result: told === undefined ? count : `${count} ${told}` }
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const told = await closedByPerson($)
+
+    return told === undefined
+      ? next(e)
+      : next({ ...e, context: [...(e.context ?? []), told] })
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    await read($, drawn)
+    const strands = await read($, list)
+    const open = strands
+      .filter(one => !one.isDone)
+      .map((one, at) => ({ one, at }))
+      .sort((a, b) => rank(b.one) - rank(a.one) || a.at - b.at)
+      .map(({ one }) => one)
+    const closedCount = strands.length - open.length
+
+    const send = async (key: string, title: string | undefined, value: string) => {
+      const text = value.trim()
+
+      if (text === '') {
+        return
+      }
+
+      drafts.delete(key)
+      await update($, drawn, n => n + 1)
+      void $.prompt.submit({
+        text: title === undefined ? text : `[${title}] ${text}`,
+        asUser: true,
+      })
+    }
+
+    const change = (id: string, to: Partial<Strand>) =>
+      update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
+
+    return (
+      <Box flexDirection="column">
+        <Input
+          key={NEW}
+          placeholder="A new thought, in no strand"
+          submitLabel="send"
+          value={drafts.get(NEW) ?? ''}
+          onInput={value => void drafts.set(NEW, value)}
+          onSubmit={value => void send(NEW, undefined, value)}
+        />
+        {open.length === 0 && <Text dimColor>No strands yet.</Text>}
+        {open.map(strand => (
+          <Box flexDirection="column" marginTop={1}>
+            <Text bold>{strand.title}</Text>
+            {marksOf(strand) !== '' && <Text dimColor>{marksOf(strand)}</Text>}
+            {strand.note !== '' && <Text>{strand.note}</Text>}
+            <Input
+              key={`reply:${strand.id}`}
+              placeholder="Reply in this strand"
+              submitLabel="send"
+              value={drafts.get(strand.id) ?? ''}
+              onInput={value => void drafts.set(strand.id, value)}
+              onSubmit={value => void send(strand.id, strand.title, value)}
+            />
+            <Box gap={1}>
+              <Button
+                key={`resolve:${strand.id}`}
+                label="Resolve"
+                onPress={async () => {
+                  await change(strand.id, { isDone: true })
+                  await update($, closed, ids => [...ids, strand.id])
+                }}
+              />
+              <Button
+                key={`pin:${strand.id}`}
+                label={strand.isPinned ? 'Unpin' : 'Pin'}
+                onPress={() => change(strand.id, { isPinned: !strand.isPinned })}
+              />
+            </Box>
+          </Box>
+        ))}
+        {closedCount > 0 && <Text dimColor>{closedCount} closed</Text>}
+      </Box>
+    )
+  })
+}

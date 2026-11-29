@@ -1,0 +1,42 @@
+# strands
+
+A Claude Code plugin that shows a conversation as strands: one row per
+subject, beside the chat, each with its own reply box.
+
+A long session holds many subjects at once, and a linear chat makes both
+sides find them again by scrolling. Here the agent keeps a short list of
+the subjects it is carrying, and the person answers each one where it
+sits.
+
+## What it does
+
+- The agent declares strands through a tool, `mcp__strands__update`: an
+  id, a title, a one-line note, whether it waits on the person, and how
+  hard it pulls (0 to 3).
+- `/strands` opens the pane. Strands that wait on the person come first,
+  then the ones either side lifted.
+- Each strand has a reply box. A reply is submitted as the person's own
+  prompt, opened with `[title]`, so a short answer carries its subject.
+- The box at the top sends a thought that belongs to no strand.
+- **Resolve** closes a strand. The agent is told with the next prompt.
+- **Pin** lifts a strand from the person's side. The pane says who
+  lifted each one.
+
+## Try it
+
+```sh
+claude --plugin-dir /path/to/strands
+```
+
+Then `/strands`, and ask the agent to keep the pane current.
+
+## Develop
+
+```sh
+claude plugin validate .
+claude plugin test .
+```
+
+## Status
+
+Early. The API it builds on is early access and moves between releases.

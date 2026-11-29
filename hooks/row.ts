@@ -16,9 +16,9 @@ const BARS_X = 247
 const LEFT_W = BARS_X - 6
 const CHAR_PX = 6.6
 const FIVE_MINUTES = 5 * 60_000
-const NOTE_CHARS = 90
+const NOTE_CHARS = 105
 const LOG_TEXT_CHARS = 90
-const LOG_CHARS = 78
+const LOG_CHARS = 92
 const LOG_LINES_EACH = 3
 const LINE_H = 20
 

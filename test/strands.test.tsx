@@ -339,6 +339,29 @@ test('a redraw leaves a field being typed in alone, and a reopened card brings i
   await ui.unmount()
 })
 
+test('a redraw with nothing changed draws every field and button exactly as before', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release', note: 'Needs a go.' }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const controls = async () =>
+    JSON.stringify(
+      [...(await ui.findAll({ type: 'Input' })), ...(await ui.findAll({ type: 'Button' })), ...(await ui.findAll({ type: 'Svg' }))].map(
+        one => [one.key, Object.entries(one.props).filter(([, value]) => typeof value !== 'function')],
+      ),
+    )
+
+  await ui.press({ key: 'open:release' })
+  await ui.input({ key: 'reply:release', text: 'half', kind: 'change' })
+  await ui.redraw()
+  const before = await controls()
+  await ui.redraw()
+  await ui.redraw()
+
+  expect(await controls()).toBe(before)
+  await ui.unmount()
+})
+
 test('the pane is drawn from the events, not the clock, so time passing alone redraws nothing', async ($, on) => {
   const clock = mock.clock(on, { now: new Date(2026, 11, 6, 9, 0).getTime() })
   await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })

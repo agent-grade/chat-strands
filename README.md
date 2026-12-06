@@ -61,6 +61,9 @@ claude plugin test .
 Every release bumps `version` in `.claude-plugin/plugin.json`. Installed copies
 update only when that string changes, whatever was pushed since.
 
+Work lands on `dev`. A release bumps the version on `dev`, fast-forwards `main`
+to it, and tags `vX.Y.Z` there.
+
 ## Status
 
 Early. The API it builds on is early access and moves between releases.

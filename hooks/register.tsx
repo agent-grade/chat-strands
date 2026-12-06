@@ -61,6 +61,10 @@ const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
 const opened = atom({ plugin: 'strands', key: 'opened' } as const, [], {
   shape: 'opened-1',
 })
+const reopened = atom({ plugin: 'strands', key: 'reopened' } as const, [], {
+  shape: 'reopened-1',
+})
+const history = atom({ plugin: 'strands', key: 'history' } as const, false)
 const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
@@ -200,7 +204,7 @@ const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
   return [
     strand.title,
     strand.handle ?? '',
-    strand.isWaiting ? 'waits on you' : '',
+    strand.isDone ? 'closed' : strand.isWaiting ? 'waits on you' : '',
     lift,
     `pull ${strand.pull} of 3`,
     `${events.length} ${events.length === 1 ? 'event' : 'events'}${last}, ${mine} by you`,
@@ -241,11 +245,28 @@ const ORDERS: { order: Order; label: string }[] = [
   { order: 'started', label: 'when it started' },
 ]
 
+// A close and a reopen the agent has not heard of yet cancel out.
+const queue = async ($: Engine, id: string, isClose: boolean) => {
+  const without = (ids: string[]) => ids.filter(one => one !== id)
+  const plus = (ids: string[]) => [...without(ids), id]
+
+  if (isClose) {
+    const isUndone = (await read($, reopened)).includes(id)
+    await update($, reopened, without)
+    if (!isUndone) await update($, closed, plus)
+  } else {
+    const isUndone = (await read($, closed)).includes(id)
+    await update($, closed, without)
+    if (!isUndone) await update($, reopened, plus)
+  }
+}
+
 const doneByPerson = async ($: Parameters<typeof read>[0]) => {
   const closedIds = await read($, closed)
+  const reopenedIds = await read($, reopened)
   const pinned = await read($, pins)
 
-  if (closedIds.length === 0 && Object.keys(pinned).length === 0) {
+  if (closedIds.length === 0 && reopenedIds.length === 0 && Object.keys(pinned).length === 0) {
     return undefined
   }
 
@@ -254,12 +275,14 @@ const doneByPerson = async ($: Parameters<typeof read>[0]) => {
     strands.filter(isIn).map(one => one.title).join('; ')
   const told = [
     ['The person closed these strands in the Strands pane', titlesOf(one => closedIds.includes(one.id))],
+    ['The person reopened these strands in the Strands pane', titlesOf(one => reopenedIds.includes(one.id))],
     ['The person pinned these strands in the Strands pane', titlesOf(one => !one.isDone && pinned[one.id] === true)],
     ['The person unpinned', titlesOf(one => !one.isDone && pinned[one.id] === false)],
   ]
     .filter(([, titles]) => titles !== '')
     .map(([lead, titles]) => `${lead}: ${titles}.`)
   await update($, closed, () => [])
+  await update($, reopened, () => [])
   await update($, pins, () => ({}))
 
   return told.length === 0 ? undefined : told.join(' ')
@@ -378,10 +401,13 @@ export const register: Register = on => {
         (sortBy === 'started' ? startOf(a.one) - startOf(b.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
       )
       .map(({ one }) => one)
+    const isHistory = await read($, history)
+    const lastOf = (one: Strand) => Math.max(0, ...eventsOf(marks, one.id).map(mark => mark.at))
+    const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
+    const cards = [...open, ...(isHistory ? gone : [])]
     const openedIds = await read($, opened)
-    const shown = new Set(openedIds.filter(id => open.some(one => one.id === id)))
-    const closedCount = strands.length - open.length
-    const from = Math.min(...open.map(startOf), latest)
+    const shown = new Set(openedIds.filter(id => cards.some(one => one.id === id)))
+    const from = Math.min(...cards.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
     const width = Math.max(MIN_WIDTH, e.props.bodyColumns * CELL_PX)
     const frame = { from, to: latest, summary, width }
@@ -446,14 +472,26 @@ export const register: Register = on => {
       />
     )
 
-    const actions = (strand: Strand) => [
+    const actions = (strand: Strand) => strand.isDone ? [
+      <Button
+        key={`reopen:${strand.id}`}
+        label="Reopen"
+        onPress={async () => {
+          void send(strand.id, strand.title, drafts.get(strand.id) ?? '')
+          await change(strand.id, { isDone: false })
+          await queue($, strand.id, false)
+          await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
+          await retitle($, pane)
+        }}
+      />,
+    ] : [
       <Button
         key={`resolve:${strand.id}`}
         label="Resolve"
         onPress={async () => {
           void send(strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: true })
-          await update($, closed, ids => [...ids, strand.id])
+          await queue($, strand.id, true)
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
           await update($, opened, now => now.filter(one => one !== strand.id))
           await retitle($, pane)
@@ -478,15 +516,15 @@ export const register: Register = on => {
           <Box width={GUTTER} flexShrink={0}>
             {opener(strand)}
           </Box>
-          <Text color={themeOf(strand.id)}>●</Text>
+          <Text color={strand.isDone ? 'inactive' : themeOf(strand.id)}>●</Text>
           <Box flexShrink={1}>
-            <Text weight="bold" wrap="truncate-end">
+            <Text weight="bold" dimColor={strand.isDone} wrap="truncate-end">
               {strand.title}
             </Text>
           </Box>
-          {strand.isWaiting && <Text color="warning">waits on you</Text>}
+          {strand.isWaiting && !strand.isDone && <Text color="warning">waits on you</Text>}
           <Box flexShrink={0}>
-            <Text color={themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
+            <Text color={strand.isDone ? 'inactive' : themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
             <Text color="inactive">{BARS.slice(strand.pull)}</Text>
           </Box>
         </Box>
@@ -534,7 +572,7 @@ export const register: Register = on => {
           )}
           <Box position="absolute" top={TITLE_TOP} left={TITLE_X / CELL_PX} width={(META_END - TITLE_X) / CELL_PX}>
             <Button key={`open:${strand.id}`} plain hover={{ underline: true }} onPress={() => toggle(strand.id)}>
-              <Text size="heading" weight="semibold" wrap="truncate-end">
+              <Text size="heading" weight="semibold" dimColor={strand.isDone} wrap="truncate-end">
                 {strand.title}
               </Text>
               <Text dimColor>{isOpen ? ' ▾' : ' ▸'}</Text>
@@ -570,16 +608,20 @@ export const register: Register = on => {
             ))}
           </Box>
         )}
-        {Svg !== undefined && open.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}
-        {Svg !== undefined && open.length > 0 && (
+        {Svg !== undefined && cards.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}
+        {Svg !== undefined && cards.length > 0 && (
           <Box>{picture(axis(from, latest, width), `From ${clockOf(from)} to ${clockOf(latest)}`)}</Box>
         )}
         <Box flexDirection="column">{open.map(Svg === undefined ? row : cardOf)}</Box>
-        {closedCount > 0 && (
-          <Box paddingLeft={indent}>
-            <Text dimColor>{closedCount} closed</Text>
+        {gone.length > 0 && (
+          <Box key="history-row" paddingLeft={indent}>
+            <Button key="history" plain hover={{ underline: true }} onPress={() => update($, history, now => !now)}>
+              <Text dimColor>{gone.length} closed</Text>
+              <Text dimColor>{isHistory ? ' ▾' : ' ▸'}</Text>
+            </Button>
           </Box>
         )}
+        {isHistory && <Box flexDirection="column">{gone.map(Svg === undefined ? row : cardOf)}</Box>}
         <Box flexDirection="column" width="100%" paddingLeft={indent}>
           <Input
             key={fieldOf(NEW, NEW)}

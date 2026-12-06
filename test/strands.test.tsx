@@ -899,3 +899,110 @@ test('the open pane is retitled with the waits count, an unopened one never open
 
   expect(titles).toEqual(['Strands · 1 wait', 'Strands · 2 waits', 'Strands · 1 wait', 'Strands'])
 })
+
+test('the closed line shows or hides the closed strands, newest closed first and dimmed, on every surface', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', pull: 2 },
+      { id: 'b', title: 'Beta', waits: true },
+      { id: 'c', title: 'Gamma' },
+    ],
+  })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', done: true }] })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', done: true }] })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const titles = async () =>
+      surface === 'terminal'
+        ? (await ui.findAll({ type: 'Text' })).map(one => one.text).filter(text => /^(Alpha|Beta|Gamma)$/.test(text))
+        : (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt).split(',')[0]).filter(text => /^(Alpha|Beta|Gamma)$/.test(text))
+
+    expect((await ui.find({ type: 'Text', text: /closed/ }))?.text).toBe('2 closed')
+    expect(await titles()).toEqual(['Gamma'])
+
+    await ui.press({ key: 'history' })
+    expect(await titles()).toEqual(['Gamma', 'Beta', 'Alpha'])
+    expect(await ui.find({ type: 'Text', text: 'waits on you' })).toBeUndefined()
+
+    if (surface !== 'terminal') {
+      const beta = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.source)).find(one => one.includes('closed</text>'))
+      expect(beta).toMatch(/\.c\{fill:hsl\(\d+,12%/)
+    }
+
+    await ui.press({ key: 'open:b' })
+    expect(await ui.find({ key: 'reopen:b' })).toBeDefined()
+    expect(await ui.find({ key: 'resolve:b' })).toBeUndefined()
+    expect(await ui.find({ key: 'pin:b' })).toBeUndefined()
+    await ui.press({ key: 'open:b' })
+
+    await ui.press({ key: 'history' })
+    expect(await titles()).toEqual(['Gamma'])
+    await ui.unmount()
+  }
+})
+
+test('Reopen puts a strand back as it was, the next prompt tells the agent, and the agent can close it again', async ($, on) => {
+  mock.clock(on)
+  const told: string[] = []
+  on('prompt.submit', (_, e) => {
+    told.push(...(e.context ?? []))
+
+    return { text: e.text }
+  })
+  const titles: (string | undefined)[] = []
+  on('ui.open', (_, e) => {
+    titles.push(e.title)
+
+    return { value: { isPlaced: true } }
+  })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release', waits: true, pull: 2 }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', done: true }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'history' })
+  await ui.press({ key: 'open:release' })
+  await ui.press({ key: 'reopen:release' })
+
+  expect(await drawnIn(ui, /<text class="muted status"[^>]*>([^<]*)<\/text>/g)).toEqual(['waits on you'])
+  expect(await ui.find({ key: 'resolve:release' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /closed/ })).toBeUndefined()
+  expect(titles).toEqual(['Strands · 1 wait'])
+  await ui.unmount()
+
+  await $.prompt.submit({ text: 'typed' })
+  expect(told).toEqual(['The person reopened these strands in the Strands pane: Release.'])
+
+  const answer = await $.tool.call({ tool: TOOL, strands: [{ id: 'release', done: true }] })
+  expect(answer.result).toBe('0 open, 1 closed.')
+})
+
+test('Reopen sends what the reply box holds first, and a reopen and close the agent never heard of cancel out', async ($, on) => {
+  mock.clock(on)
+  const sent: { text: string; context: string[] }[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push({ text: e.text, context: [...(e.context ?? [])] })
+
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', done: true }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'history' })
+  await ui.press({ key: 'open:release' })
+  await ui.input({ key: 'reply:release', text: 'one more thing', kind: 'change' })
+  await ui.press({ key: 'reopen:release' })
+  await ui.press({ key: 'resolve:release' })
+  await ui.press({ key: 'history' })
+  await ui.unmount()
+
+  await $.prompt.submit({ text: 'typed' })
+
+  expect(sent.map(one => one.text)).toEqual(['[Release] one more thing', 'typed'])
+  expect(sent[1]?.context).toEqual([])
+})

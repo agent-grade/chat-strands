@@ -76,7 +76,7 @@ const DARK: Tokens = {
   lt: 22,
 }
 
-const rules = (k: Tokens, hue: number) =>
+const rules = (k: Tokens, hue: number, sl = k.sl) =>
   [
     `.card{fill:${k.panel};stroke:${k.line}}`,
     `.fg{fill:${k.fg}}`,
@@ -87,17 +87,17 @@ const rules = (k: Tokens, hue: number) =>
     `.hatch{stroke:${k.hatch}}`,
     `.ring{stroke:${k.panel}}`,
     `.dash{fill:none;stroke:${k.line}}`,
-    `.c{fill:hsl(${hue},${k.sl}%,${k.ll}%)}`,
-    `.c-line{stroke:hsl(${hue},${k.sl}%,${k.ll}%)}`,
-    `.ct{fill:hsl(${hue},${k.sl}%,${k.lt}%)}`,
+    `.c{fill:hsl(${hue},${sl}%,${k.ll}%)}`,
+    `.c-line{stroke:hsl(${hue},${sl}%,${k.ll}%)}`,
+    `.ct{fill:hsl(${hue},${sl}%,${k.lt}%)}`,
   ].join('')
 
-const style = (hue = 0) =>
+const style = (hue = 0, sl?: number) =>
   [
     `text{font-family:${FONT};font-variant-numeric:tabular-nums}`,
     `.mono{font-family:${MONO}}`,
-    rules(LIGHT, hue),
-    `@media (prefers-color-scheme: dark){${rules(DARK, hue)}}`,
+    rules(LIGHT, hue, sl),
+    `@media (prefers-color-scheme: dark){${rules(DARK, hue, sl)}}`,
   ].join('')
 
 const HATCH =
@@ -185,11 +185,13 @@ export const liftOf = (strand: Strand): string => {
   return isAgents ? 'lifted by the agent' : ''
 }
 
-const STATUS_W = { 'waits on you': 74.42, pinned: 40.73, open: 29.92 } as const
+const STATUS_W = { 'waits on you': 74.42, pinned: 40.73, open: 29.92, closed: 39.5 } as const
+const MUTED_SL = 12
 const HANDLE_CHAR_PX = 7.52
 const SUB_GAP = 9.6
 
 const statusOf = (strand: Strand): keyof typeof STATUS_W => {
+  if (strand.isDone) return 'closed'
   if (strand.isWaiting) return 'waits on you'
   if (strand.isPinned) return 'pinned'
 
@@ -389,7 +391,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   const body = isOpen ? bodyOf(strand, events, frame) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
-  return svg(frame.width, height + CARD_GAP, style(hue), [
+  return svg(frame.width, height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${TITLE_MID}" r="6"/>`,

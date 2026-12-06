@@ -20,6 +20,9 @@ sits.
   prompt, opened with `[title]`, so a short answer carries its subject.
 - The box at the top sends a thought that belongs to no strand.
 - **Resolve** closes a strand. The agent is told with the next prompt.
+- **N closed** shows or hides the closed strands, dimmed, newest
+  first. **Reopen** puts one back as it was; the agent is told the
+  same way, and can still close it.
 - **Pin** lifts a strand from the person's side. The pane says who
   lifted each one.
 

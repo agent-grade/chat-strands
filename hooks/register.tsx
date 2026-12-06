@@ -219,6 +219,23 @@ const countOf = (open: Strand[]): string => {
   return `${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you · ${open.length} open`
 }
 
+const titleOf = (strands: Strand[]): string => {
+  const waits = strands.filter(one => !one.isDone && one.isWaiting).length
+
+  return waits === 0 ? 'Strands' : `Strands · ${waits} ${waits === 1 ? 'wait' : 'waits'}`
+}
+
+type Shown = { title?: string }
+
+const retitle = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, pane: Shown) => {
+  const title = titleOf(await read($, list))
+
+  if (pane.title !== undefined && pane.title !== title) {
+    pane.title = title
+    await $.ui.open({ id: PANE, title })
+  }
+}
+
 const ORDERS: { order: Order; label: string }[] = [
   { order: 'pull', label: 'how hard it pulls' },
   { order: 'started', label: 'when it started' },
@@ -252,6 +269,7 @@ export const register: Register = on => {
   const drafts = new Map<string, string>()
   const sent = new Map<string, number>()
   const live = new Set<string>()
+  const pane: Shown = {}
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
 
@@ -275,7 +293,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'strands' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'Strands' })
+    pane.title = titleOf(await read($, list))
+    await $.ui.open({ id: PANE, title: pane.title })
 
     return { text: 'Strands pane opened.' }
   })
@@ -300,6 +319,7 @@ export const register: Register = on => {
     const strands = await update($, list, now => merge(now, changes))
     await touch($, moved, 'agent')
     await backfill($)
+    await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
 
@@ -333,7 +353,14 @@ export const register: Register = on => {
     return done
   })
 
+  on('ui.close', async ($, e, next) => {
+    if (e.id === PANE) pane.title = undefined
+
+    return next(e)
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    pane.title = e.props.title
     const elements = $.ui.resolve(e)
     const { Box, Button, Input, Text } = elements
     const Svg = e.surface !== 'terminal' && 'Svg' in elements ? elements.Svg : undefined
@@ -429,6 +456,7 @@ export const register: Register = on => {
           await update($, closed, ids => [...ids, strand.id])
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
           await update($, opened, now => now.filter(one => one !== strand.id))
+          await retitle($, pane)
         }}
       />,
       <Button

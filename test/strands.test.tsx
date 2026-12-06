@@ -877,3 +877,25 @@ test('a call with no strands is refused', async ($, on) => {
 
   expect(answer.deny).toMatch(/Give `strands`/)
 })
+
+test('the open pane is retitled with the waits count, an unopened one never opened', async ($, on) => {
+  mock.clock(on)
+  const titles: (string | undefined)[] = []
+  on('ui.open', (_, e) => {
+    titles.push(e.title)
+
+    return { value: { isPlaced: true } }
+  })
+  const waits = (on: boolean) => $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release', waits: on }] })
+
+  await waits(true)
+  expect(titles).toEqual([])
+
+  await $.command.run({ command: 'strands', args: '' })
+  await waits(true)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'invoice', title: 'Invoice', waits: true }] })
+  await waits(false)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'invoice', done: true }] })
+
+  expect(titles).toEqual(['Strands · 1 wait', 'Strands · 2 waits', 'Strands · 1 wait', 'Strands'])
+})

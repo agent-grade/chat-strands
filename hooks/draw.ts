@@ -161,18 +161,11 @@ export const wrap = (text: string, chars: number, most = Infinity): string[] => 
   return kept
 }
 
-const ACTIONS = ['resolved', 'pinned', 'unpinned']
-
-const lineOf = (one: Touch): string =>
-  one.by === 'person' && !ACTIONS.includes(one.text)
-    ? `"${cut(one.text, LOG_TEXT_CHARS - 2)}"`
-    : cut(one.text, LOG_TEXT_CHARS)
-
 export const logOf = (events: Touch[]): Touch[] =>
   events
     .filter(one => one.text !== '')
     .slice(-LOG_EVENTS)
-    .map(one => ({ ...one, text: lineOf(one) }))
+    .map(one => ({ ...one, text: cut(one.text, LOG_TEXT_CHARS) }))
 
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

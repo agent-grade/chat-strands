@@ -248,6 +248,12 @@ const doneByPerson = async ($: Parameters<typeof read>[0]) => {
 
 export const register: Register = on => {
   const drafts = new Map<string, string>()
+  const sent = new Map<string, number>()
+  const fieldOf = (key: string, base: string) => {
+    const count = sent.get(key) ?? 0
+
+    return count === 0 ? base : `${base}:${count}`
+  }
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -364,6 +370,7 @@ export const register: Register = on => {
         consent: title === undefined ? 'Wrote a thought in the Strands pane' : `Replied in the strand "${title}"`,
       })
       drafts.delete(key)
+      sent.set(key, (sent.get(key) ?? 0) + 1)
       await update($, drawn, n => n + 1)
       await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
     }
@@ -391,7 +398,7 @@ export const register: Register = on => {
 
     const reply = (strand: Strand) => (
       <Input
-        key={`reply:${strand.id}`}
+        key={fieldOf(strand.id, `reply:${strand.id}`)}
         placeholder="Reply in this strand"
         submitLabel="send"
         value={drafts.get(strand.id) ?? ''}
@@ -529,7 +536,7 @@ export const register: Register = on => {
         )}
         <Box flexDirection="column" width="100%" paddingLeft={indent}>
           <Input
-            key={NEW}
+            key={fieldOf(NEW, NEW)}
             placeholder="A new thought, in no strand"
             submitLabel="send"
             value={drafts.get(NEW) ?? ''}

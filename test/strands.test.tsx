@@ -145,7 +145,8 @@ test('the log keeps the last eight events, the reply marked as the person', asyn
 
   expect(lines).not.toContain('note 2')
   expect(lines).toContain('note 3')
-  expect(lines).toContain('"ship it"')
+  expect(lines).toContain('ship it')
+  expect(lines).not.toContain('"ship it"')
   expect(await whoIn(ui)).toEqual([...Array.from({ length: 7 }, () => 'muted ME'), 'c YOU'])
   expect(await drawnIn(ui, /<text class="c who"[^>]*font-weight="(\d+)">YOU</g)).toEqual(['600'])
   await ui.unmount()
@@ -277,12 +278,14 @@ test('a reply goes out as the person, addressed to its strand', async ($, on) =>
 
   await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
 
-  for (const surface of ['terminal', 'desktop'] as const) {
+  for (const [at, surface] of (['terminal', 'desktop'] as const).entries()) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    const reply = at === 0 ? 'reply:release' : `reply:release:${at}`
+    const thought = at === 0 ? 'new' : `new:${at}`
 
     await ui.press({ key: 'open:release' })
-    await ui.input({ key: 'reply:release', text: 'ship it' })
-    await ui.input({ key: 'new', text: 'something else' })
+    await ui.input({ key: reply, text: 'ship it' })
+    await ui.input({ key: thought, text: 'something else' })
     await ui.press({ key: 'open:release' })
     await ui.unmount()
   }
@@ -293,6 +296,26 @@ test('a reply goes out as the person, addressed to its strand', async ($, on) =>
     '[Release] ship it',
     'something else',
   ])
+})
+
+test('send clears the field it was typed in, by drawing a fresh one', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const values = async () => (await ui.findAll({ type: 'Input' })).map(one => one.props.value)
+
+  await ui.press({ key: 'open:release' })
+  await ui.input({ key: 'reply:release', text: 'ship it' })
+  await ui.input({ key: 'new', text: 'something else' })
+
+  expect(await ui.find({ key: 'reply:release' })).toBeUndefined()
+  expect(await ui.find({ key: 'new' })).toBeUndefined()
+  expect(await ui.find({ key: 'reply:release:1' })).toBeDefined()
+  expect(await ui.find({ key: 'new:1' })).toBeDefined()
+  expect(await values()).toEqual(['', ''])
+  await ui.unmount()
 })
 
 test('Resolve closes a strand and the next prompt tells the agent', async ($, on) => {
@@ -523,7 +546,7 @@ test('an open card draws its note uncut unless the log says it, its log, and roo
   expect(height).toBeGreaterThan(HEAD_H + CARD_GAP)
   expect(Math.round(Number(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1]) * 100)).toBe(Math.round((height - CARD_GAP - 1) * 100))
   expect(noteLines.join(' ')).toBe(note)
-  expect(logLines[0]).toBe('"ship it"')
+  expect(logLines[0]).toBe('ship it')
   expect([...logLines.slice(1).join('')]).toHaveLength(90)
   expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])

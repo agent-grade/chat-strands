@@ -218,8 +218,8 @@ const countOf = (open: Strand[]): string => {
 }
 
 const ORDERS: { order: Order; label: string }[] = [
-  { order: 'started', label: 'when it started' },
   { order: 'pull', label: 'how hard it pulls' },
+  { order: 'started', label: 'when it started' },
 ]
 
 const doneByPerson = async ($: Parameters<typeof read>[0]) => {

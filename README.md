@@ -11,8 +11,9 @@ sits.
 ## What it does
 
 - The agent declares strands through a tool, `mcp__strands__update`: an
-  id, a title, a one-line note, whether it waits on the person, and how
-  hard it pulls (0 to 3).
+  id, a title, a one-line note, the handle it already goes by (a PR or
+  issue number), whether it waits on the person, and how hard it pulls
+  (0 to 3).
 - `/strands` opens the pane. Strands that wait on the person come first,
   then the ones either side lifted.
 - Each strand has a reply box. A reply is submitted as the person's own

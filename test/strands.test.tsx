@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { TITLE_CHARS, axis, cut, row, ticksOf, wrap } from '../hooks/row'
+import { HEAD_H, TITLE_CHARS, WIDTH, axis, card, clockOf, cut, header, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -32,9 +32,9 @@ const drawnIn = async (ui: Mounted, pattern: RegExp): Promise<string[]> =>
 const linesIn = async (ui: Mounted, surface: string): Promise<string[]> =>
   surface === 'terminal'
     ? (await ui.findAll({ type: 'Text' })).map(one => one.text)
-    : drawnIn(ui, /<text class="title" x="(?:16|104)" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)
+    : drawnIn(ui, /<text class="(?:muted note|fg log)"[^>]*>([^<]*)<\/text>/g)
 
-const whoIn = (ui: Mounted) => drawnIn(ui, /<text class="(tint|muted) who"[^>]*>(ME|YOU)<\/text>/g)
+const whoIn = (ui: Mounted) => drawnIn(ui, /<text class="(c|muted) who"[^>]*>(ME|YOU)<\/text>/g)
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 const OLD = {
   id: 'old',
@@ -69,7 +69,6 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
 
-    expect(await ui.find({ type: 'Text', text: /^1 waits on you · 2 open$/ })).toBeDefined()
     expect(await ui.find({ key: 'open:release' })).toBeDefined()
     expect(await ui.find({ key: 'open:invoice' })).toBeDefined()
     expect(await ui.find({ key: 'order:started' })).toBeDefined()
@@ -77,16 +76,19 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
 
     if (surface === 'terminal') {
       expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+      expect(await ui.find({ type: 'Text', text: /^1 waits on you · 2 open$/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /^Release$/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /^waits on you$/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /^▂▄▆$/ })).toBeDefined()
     } else {
       const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
-      expect(alts).toHaveLength(3)
-      expect(alts[0]).toMatch(/^From \d\d:\d\d to \d\d:\d\d$/)
-      expect(alts[1]).toMatch(/^Release, waits on you, lifted by the agent, pull 3 of 3, 1 event/)
-      expect(alts[2]).toMatch(/^Invoice, pull 0 of 3, 1 event/)
+      expect(alts).toHaveLength(5)
+      expect(alts[0]).toMatch(/^\w+day, \d+ \w+ \d{4} · \d\d:\d\d to \d\d:\d\d\. 1 waits on you · 2 open$/)
+      expect(alts[1]).toMatch(/^Large dots are yours/)
+      expect(alts[2]).toMatch(/^From \d\d:\d\d to \d\d:\d\d$/)
+      expect(alts[3]).toMatch(/^Release, waits on you, lifted by the agent, pull 3 of 3, 1 event/)
+      expect(alts[4]).toMatch(/^Invoice, pull 0 of 3, 1 event/)
     }
 
     await ui.unmount()
@@ -144,8 +146,8 @@ test('the log keeps the last eight events, the reply marked as the person', asyn
   expect(lines).not.toContain('note 2')
   expect(lines).toContain('note 3')
   expect(lines).toContain('"ship it"')
-  expect(await whoIn(ui)).toEqual([...Array.from({ length: 7 }, () => 'muted ME'), 'tint YOU'])
-  expect(await drawnIn(ui, /<text class="tint who"[^>]*font-weight="(\d+)">YOU</g)).toEqual(['700'])
+  expect(await whoIn(ui)).toEqual([...Array.from({ length: 7 }, () => 'muted ME'), 'c YOU'])
+  expect(await drawnIn(ui, /<text class="c who"[^>]*font-weight="(\d+)">YOU</g)).toEqual(['600'])
   await ui.unmount()
 })
 
@@ -164,7 +166,7 @@ test('a new strand logs its note, or what it opened with, never a change from no
   const lineOf = async (id: string) => {
     await ui.press({ key: `open:${id}` })
 
-    return drawnIn(ui, /<text class="title" x="104" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)
+    return drawnIn(ui, /<text class="fg log"[^>]*>([^<]*)<\/text>/g)
   }
 
   expect(await lineOf('a')).toEqual([])
@@ -186,9 +188,16 @@ test('the order buttons sort by start or by pull', async ($, on) => {
       .map(one => one.key)
       .filter(key => key?.startsWith('open:'))
 
+  const pressed = async () =>
+    (await ui.findAll({ type: 'Button' }))
+      .filter(one => one.key?.startsWith('order:'))
+      .map(one => [one.key, one.props.variant])
+
   expect(await order()).toEqual(['open:hot', 'open:old'])
+  expect(await pressed()).toEqual([['order:started', 'secondary'], ['order:pull', 'primary']])
   await ui.press({ key: 'order:started' })
   expect(await order()).toEqual(['open:old', 'open:hot'])
+  expect(await pressed()).toEqual([['order:started', 'primary'], ['order:pull', 'secondary']])
   await ui.press({ key: 'order:pull' })
   expect(await order()).toEqual(['open:hot', 'open:old'])
   await ui.unmount()
@@ -220,7 +229,7 @@ test('a strand stored without events gets a lane, and old events read as no text
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
-  expect(alts.slice(1)).toEqual([
+  expect(alts.slice(3)).toEqual([
     expect.stringMatching(/^Old, .*1 event, last \d\d:\d\d, 0 by you$/),
     expect.stringMatching(/^Bare, .*1 event, last \d\d:\d\d, 0 by you$/),
   ])
@@ -321,7 +330,7 @@ test('a pinned strand rises above one the agent left low', async ($, on) => {
 
   const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
-  expect(alts[1]).toMatch(/^Beta, lifted by you/)
+  expect(alts[3]).toMatch(/^Beta, lifted by you/)
   expect(await linesIn(ui, 'desktop')).toContain('pinned')
   await ui.unmount()
 })
@@ -388,50 +397,84 @@ test("the tool's answer lists the strands the person pinned", async ($, on) => {
   expect(second.result).toBe('2 open, 0 closed. Pinned by the person: Beta.')
 })
 
-test('a row cuts a long title, escapes it, and sizes the events by who made them', () => {
+test('a compaction of the conversation hatches the lanes before it', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const messages = [{ role: 'user', text: 'a summary', toolUses: [] }] as const
+  on('session.compact', (_, e) => ({ messages: e.messages }))
+
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', handle: '#12' }] })
+  await clock.advance(60_000)
+  await $.session.compact({ trigger: 'precompute', messages: [...messages] })
+
+  const before = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const sources = async (ui: Mounted) => (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.source))
+
+  expect((await sources(before)).join('')).not.toMatch(/class="summary"|reaches the agent/)
+  await before.unmount()
+
+  await $.session.compact({ trigger: 'auto', messages: [...messages] })
+  await clock.advance(60_000)
+
+  const after = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const [, shown, , lane] = await sources(after)
+
+  expect(shown).toMatch(/reaches the agent only as a summary/)
+  expect(lane).toMatch(/<rect class="summary"[^>]*fill="url\(#hatch\)"/)
+  expect(lane).toMatch(/>#12</)
+  await after.unmount()
+})
+
+const SPAN = { from: 0, to: 100, summary: 0 }
+
+test('a card cuts a long title, escapes it, and sizes the events by who made them', () => {
   const events = [
     { at: 0, by: 'agent', text: '' },
     { at: 50, by: 'person', text: '' },
-    { at: 100, by: 'agent', text: '' },
+    { at: 80, by: 'agent', text: '' },
   ] as const
-  const long = row({ ...STRAND, title: 'Fish & chips <for> a title far too long to fit' }, [...events], 0, 100)
-  const title = long.match(/<text class="title"[^>]*>([^<]*)<\/text>/)?.[1]
+  const long = card({ ...STRAND, title: 'Fish & chips <for> a title far too long to fit' }, [...events], SPAN)
+  const done = card({ ...STRAND, isDone: true }, [...events], SPAN)
+  const spanEnd = (drawn: string) => Number(drawn.match(/class="c-line span"[^>]*x2="([\d.]+)"/)?.[1])
 
-  expect(title).toBe('Fish &amp; chips &lt;for&gt; a ti…')
+  expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a ti…')
   expect([...cut('Fish & chips <for> a title far too long to fit', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
   expect(cut('Short', TITLE_CHARS)).toBe('Short')
-  expect([...long.matchAll(/class="tint ring (agent|person)"[^>]*r="(\d+)"/g)].map(m => [m[1], m[2]])).toEqual([
-    ['agent', '5'],
-    ['person', '7'],
-    ['agent', '5'],
+  expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="(\d+)"/g)].map(m => [m[1], m[2]])).toEqual([
+    ['agent', '6'],
+    ['person', '8'],
+    ['agent', '6'],
   ])
-  expect(long).toMatch(/viewBox="0 0 720 64"/)
+  expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H}"`))
   expect(long).not.toMatch(/<svg[^>]* width=/)
-  expect(long).toMatch(/\.tint\{fill:hsl\(\d+,58%,44%\)\}/)
-  expect(long).toMatch(/\.tint-line\{stroke:hsl\(\d+,58%,44%\)\}/)
-  expect(long).toMatch(/@media \(prefers-color-scheme: dark\)\{.*\.tint\{fill:hsl\(\d+,62%,66%\)\}.*\.tint-line\{stroke:hsl\(\d+,62%,66%\)\}/)
-  expect(long).toMatch(/class="tint arrow"/)
-  expect(long).toMatch(/<text class="title"[^>]*clip-path="url\(#left\)"/)
-  expect(row({ ...STRAND, isDone: true }, [...events], 0, 100)).not.toMatch(/class="tint arrow"/)
-})
-
-test('a row carries the chip only while the strand waits, and its pull as lit bars in one place', () => {
-  const waiting = row(STRAND, [], 0, 100)
-  const idle = row({ ...STRAND, isWaiting: false, pull: 0 }, [], 0, 100)
-
-  expect(waiting).toMatch(/>waits on you</)
-  expect(waiting).toMatch(/class="chip"/)
-  expect(idle).not.toMatch(/waits on you/)
-  expect(idle).not.toMatch(/class="chip"/)
-  expect([...waiting.matchAll(/<rect class="(tint|off)"/g)].map(m => m[1])).toEqual(['tint', 'tint', 'off'])
-  expect([...idle.matchAll(/<rect class="(tint|off)"/g)].map(m => m[1])).toEqual(['off', 'off', 'off'])
-  expect([...waiting.matchAll(/<rect class="(?:tint|off)" x="([\d.]+)" y="([\d.]+)" width="4" height="(\d+)"/g)].map(m => [m[1], Number(m[2]) + Number(m[3])])).toEqual(
-    [...idle.matchAll(/<rect class="(?:tint|off)" x="([\d.]+)" y="([\d.]+)" width="4" height="(\d+)"/g)].map(m => [m[1], Number(m[2]) + Number(m[3])]),
+  expect(long).toMatch(/\.card\{fill:#ffffff;stroke:#d9dee6\}.*\.c\{fill:hsl\(\d+,58%,44%\)\}.*\.ct\{fill:hsl\(\d+,58%,90%\)\}/)
+  expect(long).toMatch(
+    /@media \(prefers-color-scheme: dark\)\{\.card\{fill:#1a1e26;stroke:#2c333f\}.*\.c\{fill:hsl\(\d+,62%,66%\)\}.*\.ct\{fill:hsl\(\d+,62%,22%\)\}\}/,
   )
-  expect(waiting).not.toMatch(/<circle class="tint ring/)
+  expect(long).toMatch(/class="c arrow"/)
+  expect(done).not.toMatch(/class="c arrow"/)
+  expect(spanEnd(long)).toBeGreaterThan(spanEnd(done))
 })
 
-test('an open row draws its note uncut and its log in the card, empty events left out', () => {
+test('a card carries a handle badge, a status word and its pull as lit bars in one place', () => {
+  const waiting = card({ ...STRAND, handle: 'PR 218' }, [], SPAN)
+  const idle = card({ ...STRAND, isWaiting: false, pull: 0 }, [], SPAN)
+  const pinned = card({ ...STRAND, isWaiting: false, isPinned: true }, [], SPAN)
+  const bars = (drawn: string) => [...drawn.matchAll(/<rect class="(c|off) bar"[^>]*y="([\d.]+)" width="4" height="(\d+)"/g)]
+
+  expect(waiting).toMatch(/<rect class="ct"[^>]*\/><text class="fg mono handle"[^>]*>PR 218</)
+  expect(idle).toMatch(/<rect class="dash"[^>]*stroke-dasharray="3 2"\/><text class="muted mono handle"[^>]*>no handle</)
+  expect([waiting, idle, pinned].map(one => one.match(/class="muted status"[^>]*>([^<]*)</)?.[1])).toEqual([
+    'waits on you',
+    'open',
+    'pinned',
+  ])
+  expect(bars(waiting).map(m => m[1])).toEqual(['c', 'c', 'off'])
+  expect(bars(idle).map(m => m[1])).toEqual(['off', 'off', 'off'])
+  expect(bars(waiting).map(m => Number(m[2]) + Number(m[3]))).toEqual([57, 57, 57])
+  expect(waiting).not.toMatch(/class="c ring/)
+})
+
+test('an open card draws its note uncut and its log, empty events left out', () => {
   const note = 'word '.repeat(60).trim()
   const long = 'x'.repeat(400)
   const events = [
@@ -439,25 +482,54 @@ test('an open row draws its note uncut and its log in the card, empty events lef
     { at: 50, by: 'person', text: 'ship it' },
     { at: 100, by: 'agent', text: long },
   ] as const
-  const shut = row({ ...STRAND, note }, [...events], 0, 100)
-  const open = row({ ...STRAND, note }, [...events], 0, 100, true)
-  const lines = [...open.matchAll(/<text class="title" x="(16|104)" y="[\d.]+" font-size="14">([^<]*)<\/text>/g)]
-  const noteLines = lines.filter(m => m[1] === '16').map(m => m[2])
-  const logLines = lines.filter(m => m[1] === '104').map(m => m[2])
+  const shut = card({ ...STRAND, note }, [...events], SPAN)
+  const open = card({ ...STRAND, note }, [...events], SPAN, true)
+  const height = Number(open.match(/viewBox="0 0 \d+ ([\d.]+)"/)?.[1])
+  const noteLines = [...open.matchAll(/<text class="muted note"[^>]*>([^<]*)<\/text>/g)].map(m => m[1])
+  const logLines = [...open.matchAll(/<text class="fg log"[^>]*>([^<]*)<\/text>/g)].map(m => m[1])
 
-  expect(shut).not.toMatch(/class="rule"/)
-  expect(shut).toMatch(/viewBox="0 0 720 64"/)
-  expect(open).toMatch(/class="rule"/)
+  expect(shut).not.toMatch(/class="line"/)
+  expect(open).toMatch(/class="line"/)
   expect(open).toMatch(/<g clip-path="url\(#inner\)">/)
-  expect(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1])).toBeGreaterThan(64)
-  expect(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1]).toBe(String(Number(open.match(/viewBox="0 0 720 (\d+)"/)?.[1]) - 1))
+  expect(height).toBeGreaterThan(HEAD_H)
+  expect(Number(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1])).toBe(height - 1)
   expect(noteLines.join(' ')).toBe(note)
-  expect(logLines).toHaveLength(2)
   expect(logLines[0]).toBe('"ship it"')
-  expect([...(logLines[1] ?? '')]).toHaveLength(90)
-  expect(logLines[1]?.endsWith('…')).toBe(true)
+  expect([...logLines.slice(1).join('')]).toHaveLength(90)
+  expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
-  expect(row(STRAND, [{ at: 0, by: 'agent', text: '' }], 0, 100, true)).not.toMatch(/class="rule"/)
+  expect(card(STRAND, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).not.toMatch(/class="line"/)
+})
+
+test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
+  const events = [{ at: 50, by: 'agent', text: '' }] as const
+  const hatched = card(STRAND, [...events], { from: 0, to: 100, summary: 40 })
+  const width = (name: string) => Number(hatched.match(new RegExp(`<rect class="${name}"[^>]*width="([\\d.]+)"`))?.[1])
+
+  expect(hatched).toMatch(/<pattern id="hatch"/)
+  expect(width('summary')).toBeGreaterThan(0)
+  expect(width('summary')).toBeLessThan(width('soft'))
+  expect(card(STRAND, [...events], { from: 50, to: 100, summary: 40 })).not.toMatch(/class="summary"/)
+  expect(legend(true)).toMatch(/>reaches the agent only as a summary</)
+  expect(legend(false)).not.toMatch(/summary/)
+  expect(legend(false)).toMatch(/>yours<.*>the agent’s</)
+})
+
+test('the header draws the eyebrow in capitals over the title', () => {
+  const drawn = header('Sunday, 6 December 2026 · 09:00 to 10:00', '2 open')
+
+  expect(drawn).toMatch(/letter-spacing="0.96">SUNDAY, 6 DECEMBER 2026 · 09:00 TO 10:00</)
+  expect(drawn).toMatch(/font-weight="600">2 open</)
+})
+
+test('the axis ticks on round times, and on the ends of a span too short for them', () => {
+  const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
+
+  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['10:00', '11:00', '12:00'])
+  expect(ticksOf(at(9, 0), at(9, 3)).map(clockOf)).toEqual(['09:00', '09:01', '09:02', '09:03'])
+  expect(ticksOf(at(9, 0), at(9, 0) + 30_000)).toEqual([at(9, 0) + 30_000])
+  expect([...axis(at(9, 7), at(12, 40)).matchAll(/<text /g)]).toHaveLength(3)
+  expect(axis(0, 1)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 
 test('wrap breaks on words, splits a word longer than a line, and caps the lines', () => {
@@ -466,13 +538,6 @@ test('wrap breaks on words, splits a word longer than a line, and caps the lines
   expect(wrap('a\nb', 10)).toEqual(['a', 'b'])
   expect(wrap('aa bb cc dd', 2, 2)).toEqual(['aa', 'b…'])
   expect(wrap('', 10)).toEqual([])
-})
-
-test('the axis shows both ends under five minutes and five ticks past it', () => {
-  expect(ticksOf(0, 4 * 60_000)).toHaveLength(2)
-  expect(ticksOf(0, 10 * 60_000)).toHaveLength(5)
-  expect([...axis(0, 10 * 60_000).matchAll(/<text /g)]).toHaveLength(5)
-  expect(axis(0, 1)).toMatch(/viewBox="0 0 720 18"/)
 })
 
 test('the tool asks for short titles and notes', async ($, on) => {

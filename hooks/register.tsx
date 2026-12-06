@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { axis, clockOf, cut, liftOf, logOf, row } from './row'
+import { axis, card, clockOf, cut, dayOf, header, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -12,6 +12,7 @@ const DESCRIPTION = [
   'Keeps the Strands pane beside the chat current: one strand per subject this conversation holds.',
   'Call it when a subject opens, moves, starts or stops waiting on the person, and when it ends.',
   'Each strand has a stable `id` (a short slug you choose once and reuse), a `title` and a `note`.',
+  '`handle`: the short name the subject already goes by, if it has one ("PR 218", "#154"); leave it out otherwise.',
   '`title`: a noun phrase of two to four words naming the subject as a person would say it aloud ("The release checklist", "PR 218"); no verbs, no status.',
   '`note`: one short line, under 60 characters, saying where it stands now, as an event or a state ("PR 321 opened", "Approved; yours to merge"); no "Next:", no reasons, no hashes unless the hash is the news.',
   'When the person\'s own words moved it, the note may quote them, short, in double quotes.',
@@ -33,6 +34,7 @@ const SCHEMA = {
           id: { type: 'string' },
           title: { type: 'string' },
           note: { type: 'string' },
+          handle: { type: 'string' },
           waits: { type: 'boolean' },
           pull: { type: 'integer', minimum: 0, maximum: 3 },
           done: { type: 'boolean' },
@@ -59,10 +61,12 @@ const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
 const opened = atom({ plugin: 'strands', key: 'opened' } as const, '')
 const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
+const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
 
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
 const GUTTER = 2
+const INDENT = GUTTER + 1
 const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
@@ -113,7 +117,7 @@ const changesOf = (input: unknown): Change[] => {
       return []
     }
 
-    const { id, title, note, waits, pull, done } = one as Record<string, unknown>
+    const { id, title, note, handle, waits, pull, done } = one as Record<string, unknown>
 
     if (typeof id !== 'string' || id === '') {
       return []
@@ -123,6 +127,7 @@ const changesOf = (input: unknown): Change[] => {
 
     if (typeof title === 'string') change.title = title
     if (typeof note === 'string') change.note = note
+    if (typeof handle === 'string') change.handle = handle
     if (typeof waits === 'boolean') change.isWaiting = waits
     if (typeof done === 'boolean') change.isDone = done
     if (typeof pull === 'number') {
@@ -185,6 +190,7 @@ const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
 
   return [
     strand.title,
+    strand.handle ?? '',
     strand.isWaiting ? 'waits on you' : '',
     lift,
     `pull ${strand.pull} of 3`,
@@ -194,6 +200,9 @@ const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
     .filter(part => part !== '')
     .join(', ')
 }
+
+const legendAltOf = (hasSummary: boolean): string =>
+  `Large dots are yours, small dots the agent’s${hasSummary ? '; a hatched stretch reaches the agent only as a summary' : ''}`
 
 const countOf = (open: Strand[]): string => {
   const waiting = open.filter(one => one.isWaiting).length
@@ -297,6 +306,17 @@ export const register: Register = on => {
       : next({ ...e, context: [...(e.context ?? []), told] })
   })
 
+  on('session.compact', async ($, e, next) => {
+    const done = await next(e)
+
+    if (e.agentId === undefined && e.trigger !== 'precompute' && done.messages !== undefined) {
+      const at = await $.clock.now()
+      await update($, compacted, () => at)
+    }
+
+    return done
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
     const { Box, Button, Input, Text } = elements
@@ -305,6 +325,7 @@ export const register: Register = on => {
     const strands = await read($, list)
     const marks = await read($, touches)
     const sortBy = await read($, order)
+    const summary = await read($, compacted)
     const now = await $.clock.now()
     const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), now)
     const open = strands
@@ -318,6 +339,9 @@ export const register: Register = on => {
     const shown = open.some(one => one.id === openedId) ? openedId : ''
     const closedCount = strands.length - open.length
     const from = Math.min(...open.map(startOf), now)
+    const span = { from, to: now, summary }
+    const count = open.length === 0 ? 'No strands yet.' : countOf(open)
+    const eyebrow = open.length === 0 ? dayOf(now) : `${dayOf(now)} · ${clockOf(from)} to ${clockOf(now)}`
 
     const send = async (key: string, title: string | undefined, value: string) => {
       const text = value.trim()
@@ -340,11 +364,17 @@ export const register: Register = on => {
 
     const toggle = (id: string) => update($, opened, now => (now === id ? '' : id))
 
+    const picture = (source: string, alt: string) =>
+      Svg === undefined ? null : (
+        <Box flexGrow={1} flexShrink={1}>
+          <Svg source={source} alt={alt} />
+        </Box>
+      )
+
     const head = (strand: Strand) => {
       const isOpen = strand.id === shown
-      const isTall = isOpen && Svg !== undefined
       const toggler = (
-        <Box width={GUTTER} flexShrink={0} alignSelf={isTall ? 'flex-start' : 'center'} marginTop={isTall ? 1 : 0}>
+        <Box width={GUTTER} flexShrink={0} alignSelf={Svg === undefined ? 'center' : 'flex-start'} marginTop={Svg === undefined ? 0 : 1}>
           <Button
             key={`open:${strand.id}`}
             plain
@@ -374,20 +404,18 @@ export const register: Register = on => {
       }
 
       return (
-        <Box gap={1} alignItems="center">
+        <Box gap={1}>
           {toggler}
-          <Box flexGrow={1} flexShrink={1}>
-            <Svg
-              source={row(strand, eventsOf(marks, strand.id), from, now, isOpen)}
-              alt={altOf(strand, eventsOf(marks, strand.id), isOpen)}
-            />
-          </Box>
+          {picture(
+            card(strand, eventsOf(marks, strand.id), span, isOpen),
+            altOf(strand, eventsOf(marks, strand.id), isOpen),
+          )}
         </Box>
       )
     }
 
     const body = (strand: Strand) => (
-      <Box flexDirection="column" gap={1} width="100%" paddingLeft={GUTTER + 1}>
+      <Box flexDirection="column" gap={1} width="100%" paddingLeft={INDENT}>
         {Svg === undefined && strand.note !== '' && <Text>{strand.note}</Text>}
         {Svg === undefined && (
           <Box flexDirection="column">
@@ -450,27 +478,27 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
-        <Text dimColor>{open.length === 0 ? 'No strands yet.' : countOf(open)}</Text>
+        <Box paddingLeft={INDENT}>
+          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(eyebrow, count), `${eyebrow}. ${count}`)}
+        </Box>
         {open.length > 0 && (
-          <Box gap={1}>
+          <Box gap={1} paddingLeft={INDENT} alignItems="center">
+            <Text dimColor>Order by</Text>
             {ORDERS.map(one => (
               <Button
                 key={`order:${one.order}`}
                 label={one.label}
-                variant="secondary"
-                dimColor={one.order !== sortBy}
+                variant={one.order === sortBy ? 'primary' : 'secondary'}
                 onPress={() => update($, order, () => one.order)}
               />
             ))}
           </Box>
         )}
         {Svg !== undefined && open.length > 0 && (
-          <Box gap={1}>
-            <Box width={GUTTER} flexShrink={0} />
-            <Box flexGrow={1} flexShrink={1}>
-              <Svg source={axis(from, now)} alt={`From ${clockOf(from)} to ${clockOf(now)}`} />
-            </Box>
-          </Box>
+          <Box paddingLeft={INDENT}>{picture(legend(summary > from), legendAltOf(summary > from))}</Box>
+        )}
+        {Svg !== undefined && open.length > 0 && (
+          <Box paddingLeft={INDENT}>{picture(axis(from, now), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
         )}
         <Box flexDirection="column" gap={Svg === undefined ? 0 : 1}>
           {open.map(strand => (
@@ -480,8 +508,12 @@ export const register: Register = on => {
             </Box>
           ))}
         </Box>
-        {closedCount > 0 && <Text dimColor>{closedCount} closed</Text>}
-        <Box flexDirection="column" width="100%">
+        {closedCount > 0 && (
+          <Box paddingLeft={INDENT}>
+            <Text dimColor>{closedCount} closed</Text>
+          </Box>
+        )}
+        <Box flexDirection="column" width="100%" paddingLeft={INDENT}>
           <Input
             key={NEW}
             placeholder="A new thought, in no strand"

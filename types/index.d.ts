@@ -2,6 +2,7 @@ export type Strand = {
   id: string
   title: string
   note: string
+  handle?: string
   pull: number
   isWaiting: boolean
   isPinned: boolean
@@ -26,6 +27,7 @@ declare module 'claude-code' {
       opened: string
       order: Order
       drawn: number
+      compacted: number
     }
   }
 }

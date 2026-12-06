@@ -807,21 +807,21 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="23.4" r="6"/)
 })
 
-test('events too close to tell apart are stepped apart, in time order', () => {
+test('events whose marks would touch draw as one mark with their count, and no two marks overlap', () => {
+  const at = (minutes: number, by: 'agent' | 'person' = 'agent') => ({ at: T + minutes * MIN, by, text: '' })
   const drawn = card(
     STRAND, HUE,
-    [
-      { at: T + 60 * MIN, by: 'agent', text: '' },
-      { at: T + 50 * MIN, by: 'person', text: '' },
-      { at: T + 50 * MIN, by: 'agent', text: '' },
-    ],
-    SPAN,
+    [at(60), at(61), at(62), at(63), at(64), at(65, 'person'), at(300), at(301), at(302), at(303), at(600)],
+    { ...SPAN, to: T + 720 * MIN },
   )
-  const dots = [...drawn.matchAll(/class="c ring (agent|person)" cx="([\d.]+)"/g)].map(m => [m[1], Number(m[2])] as const)
+  const marks = [...drawn.matchAll(/<circle class="(c ring (?:agent|person|group)|hollow group)" cx="([\d.]+)" cy="[\d.]+" r="([\d.]+)" stroke-width="([\d.]+)"/g)]
+    .map(m => ({ kind: m[1], x: Number(m[2]), reach: Number(m[3]) + Number(m[4]) / 2 }))
+    .sort((a, b) => a.x - b.x)
+  const counts = [...drawn.matchAll(/<text class="(on-chip|c) count"[^>]*>(\d+)</g)].map(m => [m[1], m[2]])
 
-  expect(dots.map(([by]) => by)).toEqual(['person', 'agent', 'agent'])
-  expect(Math.round(((dots[1]?.[1] ?? 0) - (dots[0]?.[1] ?? 0)) * 100)).toBe(300)
-  expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
+  expect(marks.map(mark => mark.kind)).toEqual(['c ring group', 'hollow group', 'c ring agent'])
+  expect(counts).toEqual([['on-chip', '6'], ['c', '4']])
+  expect(marks.slice(1).every((mark, i) => mark.x - (marks[i]?.x ?? 0) >= mark.reach + (marks[i]?.reach ?? 0))).toBe(true)
 })
 
 test('the axis centres a label on each round time over the lane, none outside it', () => {

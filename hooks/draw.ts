@@ -20,7 +20,8 @@ const MID = 37
 const TRACK_H = 34
 const TRACK_Y = MID - TRACK_H / 2
 const INSET = 20
-const DOT_STEP = 3
+const GROUP_R = 9
+const MARK_GAP = 1
 const RING = 2
 const HUES = [28, 45, 210, 350, 180, 265, 305, 95, 150, 330]
 const HANDLE_CHARS = 14
@@ -96,6 +97,7 @@ const rules = (k: Tokens, hue: number, sl = k.sl) =>
     `.soft{fill:${k.soft}}`,
     `.hatch{stroke:${k.hatch}}`,
     `.ring{stroke:${k.panel}}`,
+    `.hollow{fill:${k.panel};stroke:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.dash{fill:none;stroke:${k.line}}`,
     `.c{fill:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.c-line{stroke:hsl(${hue},${sl}%,${k.ll}%)}`,
@@ -372,11 +374,47 @@ const subOf = (strand: Strand): string[] => {
   return [`<clipPath id="meta"><rect width="${META_END}" height="${HEAD_H}"/></clipPath>`, `<g clip-path="url(#meta)">${parts.join('')}</g>`]
 }
 
-const spread = (xs: number[]): number[] =>
-  xs.reduce<number[]>(
-    (kept, x) => [...kept, kept.length === 0 ? Math.round(x) : Math.max(Math.round(x), (kept[kept.length - 1] ?? 0) + DOT_STEP)],
-    [],
-  )
+type Group = { xs: number[]; people: number }
+
+const centreOf = ({ xs }: Group): number => ((xs[0] ?? 0) + (xs[xs.length - 1] ?? 0)) / 2
+
+const reachOf = (group: Group): number =>
+  (group.xs.length > 1 ? GROUP_R : group.people > 0 ? 7 : 5) + RING
+
+// Neighbours whose marks would touch merge into one, again until no two touch.
+const groupsOf = (xs: number[], bys: Touch['by'][]): Group[] => {
+  const groups = xs.map((x, at) => ({ xs: [x], people: bys[at] === 'person' ? 1 : 0 }))
+
+  for (let at = 0; at < groups.length - 1; ) {
+    const [left, right] = [groups[at], groups[at + 1]]
+
+    if (left !== undefined && right !== undefined && centreOf(right) - centreOf(left) < reachOf(left) + reachOf(right) + MARK_GAP) {
+      groups.splice(at, 2, { xs: [...left.xs, ...right.xs], people: left.people + right.people })
+      at = Math.max(0, at - 1)
+    } else {
+      at += 1
+    }
+  }
+
+  return groups
+}
+
+const markOf = (group: Group): string => {
+  const x = Math.round(centreOf(group))
+  const count = group.xs.length
+
+  if (count === 1) {
+    const by = group.people > 0 ? 'person' : 'agent'
+
+    return `<circle class="c ring ${by}" cx="${x}" cy="${MID}" r="${(by === 'person' ? 7 : 5) + RING / 2}" stroke-width="${RING}"/>`
+  }
+
+  const label = `<text class="${group.people > 0 ? 'on-chip' : 'c'} count" x="${x}" y="${MID + 3.2}" font-size="9" font-weight="600" text-anchor="middle">${count > 99 ? '99+' : count}</text>`
+
+  return group.people > 0
+    ? `<circle class="c ring group" cx="${x}" cy="${MID}" r="${GROUP_R + RING / 2}" stroke-width="${RING}"/>${label}`
+    : `<circle class="hollow group" cx="${x}" cy="${MID}" r="${GROUP_R - 0.75}" stroke-width="1.5"/>${label}`
+}
 
 const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
   const trackW = frame.width - PAD_X - TRACK_X
@@ -393,8 +431,9 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
     )
   }
 
-  const order = events.map((one, at) => ({ one, at })).sort((a, b) => a.one.at - b.one.at)
-  const xs = spread(order.map(({ one }) => xOf(one.at, frame)))
+  const order = [...events].sort((a, b) => a.at - b.at)
+  const groups = groupsOf(order.map(one => xOf(one.at, frame)), order.map(one => one.by))
+  const xs = groups.map(group => Math.round(centreOf(group)))
 
   if (xs.length > 0) {
     const first = xs[0] ?? 0
@@ -411,11 +450,7 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
     }
   }
 
-  order.forEach(({ one }, at) => {
-    parts.push(
-      `<circle class="c ring ${one.by}" cx="${xs[at]}" cy="${MID}" r="${(one.by === 'person' ? 7 : 5) + RING / 2}" stroke-width="${RING}"/>`,
-    )
-  })
+  parts.push(...groups.map(markOf))
 
   return parts
 }

@@ -95,7 +95,7 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
   }
 })
 
-test('closed strands show no controls, and opening one closes the other', async ($, on) => {
+test('closed strands show no controls, and each card opens and closes on its own', async ($, on) => {
   mock.clock(on)
   await $.tool.call({
     tool: TOOL,
@@ -119,11 +119,14 @@ test('closed strands show no controls, and opening one closes the other', async 
     expect(surface === 'terminal' ? await ui.find({ type: 'Text', text: /^ME$/ }) : (await whoIn(ui))[0]).toBeDefined()
 
     await ui.press({ key: 'open:b' })
-    expect(await ui.find({ key: 'reply:a' })).toBeUndefined()
+    expect(await ui.find({ key: 'reply:a' })).toBeDefined()
     expect(await ui.find({ key: 'resolve:b' })).toBeDefined()
 
     await ui.press({ key: 'open:b' })
     expect(await ui.find({ key: 'resolve:b' })).toBeUndefined()
+    expect(await ui.find({ key: 'reply:a' })).toBeDefined()
+    await ui.press({ key: 'open:a' })
+    expect(await ui.find({ key: 'reply:a' })).toBeUndefined()
     await ui.unmount()
   }
 })
@@ -166,8 +169,10 @@ test('a new strand logs its note, or what it opened with, never a change from no
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const lineOf = async (id: string) => {
     await ui.press({ key: `open:${id}` })
+    const lines = await drawnIn(ui, /<text class="fg log"[^>]*>([^<]*)<\/text>/g)
+    await ui.press({ key: `open:${id}` })
 
-    return drawnIn(ui, /<text class="fg log"[^>]*>([^<]*)<\/text>/g)
+    return lines
   }
 
   expect(await lineOf('a')).toEqual([])
@@ -236,6 +241,7 @@ test('a strand stored without events gets a lane, and old events read as no text
   ])
   await ui.press({ key: 'open:bare' })
   expect(await linesIn(ui, 'desktop')).toContain('from yesterday')
+  await ui.press({ key: 'open:bare' })
   await ui.press({ key: 'open:old' })
   expect(await whoIn(ui)).toEqual([])
   await ui.unmount()
@@ -279,6 +285,40 @@ test('on a drawn surface the title is the opener; the terminal keeps its glyph',
     await ui.press({ key: 'open:release' })
     expect((await ui.find({ key: 'open:release' }))?.text).toBe(surface === 'terminal' ? '▾' : 'Release ▾')
     await ui.press({ key: 'open:release' })
+    await ui.unmount()
+  }
+})
+
+test('several cards stay open together, each with its own log, controls and draft', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', note: 'alpha note' },
+      { id: 'b', title: 'Beta', note: 'beta note' },
+    ],
+  })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    await ui.press({ key: 'open:a' })
+    await ui.press({ key: 'open:b' })
+
+    for (const id of ['a', 'b']) {
+      expect(await ui.find({ key: `reply:${id}` })).toBeDefined()
+      expect(await ui.find({ key: `resolve:${id}` })).toBeDefined()
+    }
+    expect(await linesIn(ui, surface)).toEqual(expect.arrayContaining(['alpha note', 'beta note']))
+
+    await ui.input({ key: 'reply:a', text: 'for alpha', kind: 'change' })
+    await ui.press({ key: 'open:a' })
+    await ui.press({ key: 'open:a' })
+    expect((await ui.find({ key: 'reply:a' }))?.props.value).toBe('for alpha')
+    expect((await ui.find({ key: 'reply:b' }))?.props.value).not.toBe('for alpha')
+
+    await ui.press({ key: 'open:a' })
+    await ui.press({ key: 'open:b' })
     await ui.unmount()
   }
 })
@@ -481,7 +521,6 @@ test('a pin reaches the next typed prompt, and a pin undone says nothing', async
   await ui.press({ key: 'pin:b' })
   await ui.press({ key: 'pin:b' })
   await $.prompt.submit({ text: 'typed' })
-  await ui.press({ key: 'open:a' })
   await ui.press({ key: 'pin:a' })
   await $.prompt.submit({ text: 'typed again' })
   await $.prompt.submit({ text: 'and again' })

@@ -24,7 +24,7 @@ declare module 'claude-code' {
       closed: Shaped<string[]>
       pins: Shaped<Record<string, boolean>>
       touches: Shaped<Record<string, Touch[]>>
-      opened: string
+      opened: Shaped<string[]>
       order: Order
       drawn: number
       compacted: number

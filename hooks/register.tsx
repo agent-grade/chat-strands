@@ -58,7 +58,9 @@ const pins = atom({ plugin: 'strands', key: 'pins' } as const, {}, {
 const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
   shape: 'touches-1',
 })
-const opened = atom({ plugin: 'strands', key: 'opened' } as const, '')
+const opened = atom({ plugin: 'strands', key: 'opened' } as const, [], {
+  shape: 'opened-1',
+})
 const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
 const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
 const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
@@ -349,8 +351,8 @@ export const register: Register = on => {
         (sortBy === 'started' ? startOf(a.one) - startOf(b.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
       )
       .map(({ one }) => one)
-    const openedId = await read($, opened)
-    const shown = open.some(one => one.id === openedId) ? openedId : ''
+    const openedIds = await read($, opened)
+    const shown = new Set(openedIds.filter(id => open.some(one => one.id === id)))
     const closedCount = strands.length - open.length
     const from = Math.min(...open.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
@@ -379,7 +381,8 @@ export const register: Register = on => {
     const change = (id: string, to: Partial<Strand>) =>
       update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
 
-    const toggle = (id: string) => update($, opened, now => (now === id ? '' : id))
+    const toggle = (id: string) =>
+      update($, opened, now => (now.includes(id) ? now.filter(one => one !== id) : [...now, id]))
 
     const picture = (source: string, alt: string) =>
       Svg === undefined ? null : (
@@ -392,7 +395,7 @@ export const register: Register = on => {
       <Button
         key={`open:${strand.id}`}
         plain
-        label={strand.id === shown ? '▾' : '▸'}
+        label={shown.has(strand.id) ? '▾' : '▸'}
         onPress={() => toggle(strand.id)}
       />
     )
@@ -424,7 +427,7 @@ export const register: Register = on => {
           await change(strand.id, { isDone: true })
           await update($, closed, ids => [...ids, strand.id])
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
-          await update($, opened, () => '')
+          await update($, opened, now => now.filter(one => one !== strand.id))
         }}
       />,
       <Button
@@ -458,7 +461,7 @@ export const register: Register = on => {
             <Text color="inactive">{BARS.slice(strand.pull)}</Text>
           </Box>
         </Box>
-        {strand.id === shown && (
+        {shown.has(strand.id) && (
           <Box flexDirection="column" gap={1} width="100%" paddingLeft={INDENT}>
             {strand.note !== '' && <Text>{strand.note}</Text>}
             <Box flexDirection="column">
@@ -492,7 +495,7 @@ export const register: Register = on => {
     )
 
     const cardOf = (strand: Strand) => {
-      const isOpen = strand.id === shown
+      const isOpen = shown.has(strand.id)
 
       return (
         <Box key={`card:${strand.id}`}>

@@ -12,13 +12,15 @@ const AXIS_H = 19
 
 const PAD_X = 14
 const TRACK_X = 271
-const MID = 37.2
-const TRACK_H = 35
+const MID = 37
+const TRACK_H = 34
 const TRACK_Y = MID - TRACK_H / 2
 const INSET = 10
 const ARROW = 14
 const DOT_STEP = 3
-const RING = 1.5
+const RING = 2
+const HUE_FIRST = 28
+const HUE_STEP = 150
 const HANDLE_CHARS = 14
 const LOG_TEXT_CHARS = 90
 const LOG_LINES_EACH = 3
@@ -96,14 +98,13 @@ const style = (hue = 0) =>
   ].join('')
 
 const HATCH =
-  '<pattern id="hatch" width="7.07" height="7.07" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-  '<line class="hatch" x1="0.71" y1="0" x2="0.71" y2="7.07" stroke-width="1.41"/></pattern>'
+  '<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+  '<line class="hatch" x1="0.5" y1="0" x2="0.5" y2="7" stroke-width="1" shape-rendering="crispEdges"/></pattern>'
 
 const svg = (width: number, height: number, css: string, parts: string[]) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><style>${css}</style>${parts.join('')}</svg>`
 
-const hueOf = (id: string): number =>
-  [...id].reduce((hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) % 360, 7)
+export const hueAt = (place: number): number => (HUE_FIRST + place * HUE_STEP) % 360
 
 export const cut = (text: string, chars: number): string => {
   const points = [...text]
@@ -238,7 +239,7 @@ export const ticksOf = (from: number, to: number): number[] => {
   const offset = new Date(from).getTimezoneOffset() * 60_000
   const ticks: number[] = []
 
-  for (let at = Math.ceil((from - offset) / step) * step + offset; at <= to; at += step) {
+  for (let at = Math.floor((from - offset) / step) * step + offset; at <= to; at += step) {
     ticks.push(at)
   }
 
@@ -254,10 +255,13 @@ export const axis = (from: number, to: number, width: number): string =>
     width,
     AXIS_H,
     style(),
-    ticksOf(from, to).map(
-      at =>
-        `<text class="muted" x="${xOf(at, { from, to, summary: 0, width })}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`,
-    ),
+    ticksOf(from, to).map(at => {
+      const x = xOf(at, { from, to, summary: 0, width })
+
+      return x < TRACK_X
+        ? `<text class="muted" x="${TRACK_X}" y="13" font-size="11.52">${clockOf(at)}</text>`
+        : `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`
+    }),
   )
 
 const bodyOf = (strand: Strand, events: Touch[], width: number): { parts: string[]; height: number } => {
@@ -329,7 +333,10 @@ const subOf = (strand: Strand): string[] => {
 }
 
 const spread = (xs: number[]): number[] =>
-  xs.reduce<number[]>((kept, x) => [...kept, kept.length === 0 ? x : Math.max(x, (kept[kept.length - 1] ?? x) + DOT_STEP)], [])
+  xs.reduce<number[]>(
+    (kept, x) => [...kept, kept.length === 0 ? Math.round(x) : Math.max(Math.round(x), (kept[kept.length - 1] ?? 0) + DOT_STEP)],
+    [],
+  )
 
 const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
   const trackW = frame.width - PAD_X - TRACK_X
@@ -366,18 +373,18 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
 
   order.forEach(({ one }, at) => {
     parts.push(
-      `<circle class="c ring ${one.by}" cx="${xs[at]}" cy="${MID}" r="${(one.by === 'person' ? 7.5 : 5.5) + RING / 2}" stroke-width="${RING}"/>`,
+      `<circle class="c ring ${one.by}" cx="${xs[at]}" cy="${MID}" r="${(one.by === 'person' ? 7 : 5) + RING / 2}" stroke-width="${RING}"/>`,
     )
   })
 
   return parts
 }
 
-export const card = (strand: Strand, events: Touch[], frame: Frame, isOpen = false): string => {
+export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false): string => {
   const body = isOpen ? bodyOf(strand, events, frame.width) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
-  return svg(frame.width, height + CARD_GAP, style(hueOf(strand.id)), [
+  return svg(frame.width, height + CARD_GAP, style(hue), [
     `<defs>${HATCH}</defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="25.4" r="6"/>`,

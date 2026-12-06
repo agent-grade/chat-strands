@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { CARD_GAP, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, legend, ticksOf, wrap } from '../hooks/draw'
+import { CARD_GAP, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -425,6 +425,7 @@ test('a compaction of the conversation hatches the lanes before it', async ($, o
 })
 
 const WIDTH = 944
+const HUE = 28
 const SPAN = { from: 0, to: 100, summary: 0, width: WIDTH }
 
 test('a card cuts a long title, escapes it, and sizes the events by who made them', () => {
@@ -433,17 +434,17 @@ test('a card cuts a long title, escapes it, and sizes the events by who made the
     { at: 50, by: 'person', text: '' },
     { at: 80, by: 'agent', text: '' },
   ] as const
-  const long = card({ ...STRAND, title: 'Fish & chips <for> a title far too long to fit' }, [...events], SPAN)
-  const done = card({ ...STRAND, isDone: true }, [...events], SPAN)
+  const long = card({ ...STRAND, title: 'Fish & chips <for> a title far too long to fit' }, HUE, [...events], SPAN)
+  const done = card({ ...STRAND, isDone: true }, HUE, [...events], SPAN)
   const spanEnd = (drawn: string) => Number(drawn.match(/class="c-line span"[^>]*x2="([\d.]+)"/)?.[1])
 
   expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a ti…')
   expect([...cut('Fish & chips <for> a title far too long to fit', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
   expect(cut('Short', TITLE_CHARS)).toBe('Short')
   expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
-    ['agent', '6.25', '1.5'],
-    ['person', '8.25', '1.5'],
-    ['agent', '6.25', '1.5'],
+    ['agent', '6', '2'],
+    ['person', '8', '2'],
+    ['agent', '6', '2'],
   ])
   expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CARD_GAP}"`))
   expect(long).toMatch(new RegExp(`<rect class="card"[^>]*height="${HEAD_H - 1}"`))
@@ -458,9 +459,9 @@ test('a card cuts a long title, escapes it, and sizes the events by who made the
 })
 
 test('a card carries a handle badge, a status word and its pull as lit bars in one place', () => {
-  const waiting = card({ ...STRAND, handle: 'PR 218' }, [], SPAN)
-  const idle = card({ ...STRAND, isWaiting: false, pull: 0 }, [], SPAN)
-  const pinned = card({ ...STRAND, isWaiting: false, isPinned: true }, [], SPAN)
+  const waiting = card({ ...STRAND, handle: 'PR 218' }, HUE, [], SPAN)
+  const idle = card({ ...STRAND, isWaiting: false, pull: 0 }, HUE, [], SPAN)
+  const pinned = card({ ...STRAND, isWaiting: false, isPinned: true }, HUE, [], SPAN)
   const bars = (drawn: string) => [...drawn.matchAll(/<rect class="(c|off) bar"[^>]*y="([\d.]+)" width="4" height="(\d+)"/g)]
 
   expect(waiting).toMatch(/<rect class="ct"[^>]*\/><text class="fg mono handle"[^>]*>PR 218</)
@@ -484,8 +485,8 @@ test('an open card draws its note uncut and its log, empty events left out', () 
     { at: 50, by: 'person', text: 'ship it' },
     { at: 100, by: 'agent', text: long },
   ] as const
-  const shut = card({ ...STRAND, note }, [...events], SPAN)
-  const open = card({ ...STRAND, note }, [...events], SPAN, true)
+  const shut = card({ ...STRAND, note }, HUE, [...events], SPAN)
+  const open = card({ ...STRAND, note }, HUE, [...events], SPAN, true)
   const height = Number(open.match(/viewBox="0 0 \d+ ([\d.]+)"/)?.[1])
   const noteLines = [...open.matchAll(/<text class="muted note"[^>]*>([^<]*)<\/text>/g)].map(m => m[1])
   const logLines = [...open.matchAll(/<text class="fg log"[^>]*>([^<]*)<\/text>/g)].map(m => m[1])
@@ -500,18 +501,18 @@ test('an open card draws its note uncut and its log, empty events left out', () 
   expect([...logLines.slice(1).join('')]).toHaveLength(90)
   expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
-  expect(card(STRAND, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).not.toMatch(/class="line"/)
+  expect(card(STRAND, HUE, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).not.toMatch(/class="line"/)
 })
 
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
   const events = [{ at: 50, by: 'agent', text: '' }] as const
-  const hatched = card(STRAND, [...events], { ...SPAN, summary: 40 })
+  const hatched = card(STRAND, HUE, [...events], { ...SPAN, summary: 40 })
   const width = (name: string) => Number(hatched.match(new RegExp(`<rect class="${name}"[^>]*width="([\\d.]+)"`))?.[1])
 
-  expect(hatched).toMatch(/<pattern id="hatch"/)
+  expect(hatched).toMatch(/<pattern id="hatch" width="7" height="7"[^>]*rotate\(45\)"><line class="hatch"[^>]*stroke-width="1" shape-rendering="crispEdges"\/>/)
   expect(width('summary')).toBeGreaterThan(0)
   expect(width('summary')).toBeLessThan(width('soft'))
-  expect(card(STRAND, [...events], { ...SPAN, from: 50, summary: 40 })).not.toMatch(/class="summary"/)
+  expect(card(STRAND, HUE, [...events], { ...SPAN, from: 50, summary: 40 })).not.toMatch(/class="summary"/)
   expect(legend(true, WIDTH)).toMatch(/>reaches the agent only as a summary</)
   expect(legend(false, WIDTH)).not.toMatch(/summary/)
   expect(legend(false, WIDTH)).toMatch(/>yours<.*>the agent’s</)
@@ -520,7 +521,7 @@ test('a lane hatches only the stretch before a compaction, and the legend names 
 test('the header is one semibold line, and every picture is drawn at the width it is given', () => {
   const drawn = header('2 open', WIDTH)
   const lane = (width: number) =>
-    Number(card(STRAND, [], { ...SPAN, width }).match(/<rect class="soft"[^>]*width="([\d.]+)"/)?.[1])
+    Number(card(STRAND, HUE, [], { ...SPAN, width }).match(/<rect class="soft"[^>]*width="([\d.]+)"/)?.[1])
 
   expect([...drawn.matchAll(/<text /g)]).toHaveLength(1)
   expect(drawn).toMatch(/font-size="20.8" font-weight="600">2 open</)
@@ -528,12 +529,12 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
   expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
   expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
-  expect(card(STRAND, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="34" y="31" font-size="16"/)
+  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="34" y="31" font-size="16"/)
 })
 
 test('events too close to tell apart are stepped apart, in time order', () => {
   const drawn = card(
-    STRAND,
+    STRAND, HUE,
     [
       { at: 60, by: 'agent', text: '' },
       { at: 50, by: 'person', text: '' },
@@ -548,14 +549,18 @@ test('events too close to tell apart are stepped apart, in time order', () => {
   expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
 })
 
-test('the axis ticks on round times, and on the ends of a span too short for them', () => {
+test('the axis ticks on round times from the one at or before the start, and on the end of a span too short for them', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
-  expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
-  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
+  expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
+  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
   expect(ticksOf(at(9, 0), at(9, 3)).map(clockOf)).toEqual(['09:00', '09:01', '09:02', '09:03'])
   expect(ticksOf(at(9, 0), at(9, 0) + 30_000)).toEqual([at(9, 0) + 30_000])
-  expect([...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" /g)]).toHaveLength(7)
+  const labels = [...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" x="([\d.]+)"[^>]*?( text-anchor="middle")?>([^<]*)</g)]
+
+  expect(labels).toHaveLength(8)
+  expect(labels[0]?.slice(1)).toEqual(['271', undefined, '09:00'])
+  expect(labels.slice(1).every(m => m[2] !== undefined)).toBe(true)
   expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 
@@ -565,6 +570,37 @@ test('wrap breaks on words, splits a word longer than a line, and caps the lines
   expect(wrap('a\nb', 10)).toEqual(['a', 'b'])
   expect(wrap('aa bb cc dd', 2, 2)).toEqual(['aa', 'b…'])
   expect(wrap('', 10)).toEqual([])
+})
+
+test('hues step round the wheel so neighbours differ, and the first twelve never come close', () => {
+  const hues = Array.from({ length: 12 }, (_, at) => hueAt(at))
+  const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+
+  expect(hues[0]).toBe(28)
+  expect(hues.every((hue, at) => apart(hue, hues[(at + 1) % hues.length] ?? hue) >= 60)).toBe(true)
+  expect(hues.every((hue, at) => hues.every((other, to) => to === at || apart(hue, other) >= 30))).toBe(true)
+})
+
+test('a strand keeps its hue, by the order it was declared in, when the order flips', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', pull: 0 },
+      { id: 'b', title: 'Beta', pull: 3 },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const hues = async () =>
+    (await ui.findAll({ type: 'Svg' }))
+      .slice(3)
+      .map(one => [String(one.props.alt).split(',')[0], String(one.props.source).match(/\.c\{fill:hsl\((\d+),/)?.[1]])
+
+  expect(await hues()).toEqual([['Beta', String(hueAt(1))], ['Alpha', String(hueAt(0))]])
+  await ui.press({ key: 'order:started' })
+  expect(await hues()).toEqual([['Alpha', String(hueAt(0))], ['Beta', String(hueAt(1))]])
+  await ui.unmount()
 })
 
 test('the tool asks for short titles and notes', async ($, on) => {

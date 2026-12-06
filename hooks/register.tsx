@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { MIN_WIDTH, axis, card, clockOf, cut, header, legend, liftOf, logOf } from './draw'
+import { MIN_WIDTH, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -408,7 +408,7 @@ export const register: Register = on => {
         <Box gap={1}>
           {toggler}
           {picture(
-            card(strand, eventsOf(marks, strand.id), frame, isOpen),
+            card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
             altOf(strand, eventsOf(marks, strand.id), isOpen),
           )}
         </Box>

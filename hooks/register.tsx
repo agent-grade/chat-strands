@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { MIN_WIDTH, OPENER_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
+import { CARD_GAP, CONTROLS_PAD, MIN_WIDTH, OPENER_X, TITLE_MID, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -68,8 +68,11 @@ const TEXT_CHARS = 90
 const GUTTER = 2
 const INDENT = GUTTER + 1
 const CELL_PX = 8
-const OPENER_TOP = 1.5
-const CONTROLS_BOTTOM = 2
+// Pixels in one cell of Box height on the desktop pane, measured there; the one number to correct.
+const CELL_H = 20
+const GLYPH_H = 16
+const OPENER_TOP = (TITLE_MID - GLYPH_H / 2) / CELL_H
+const CONTROLS_BOTTOM = (CARD_GAP + CONTROLS_PAD) / CELL_H
 const CONTROLS_SIDE = 2
 const BARS = '▂▄▆'
 

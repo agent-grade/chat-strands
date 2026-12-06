@@ -2,7 +2,9 @@ import type { Strand, Touch } from '../types'
 
 export const TITLE_CHARS = 22
 export const OPENER_X = 236
-export const CONTROLS_H = 42
+export const TITLE_MID = 25.4
+export const CONTROLS_PAD = 13
+export const CONTROLS_H = 26 + CONTROLS_PAD
 export const HEAD_H = 75
 export const CARD_GAP = 8
 export const MIN_WIDTH = 520
@@ -388,7 +390,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   return svg(frame.width, height + CARD_GAP, style(hue), [
     `<defs>${HATCH}<clipPath id="title"><rect width="${OPENER_X - 6}" height="${HEAD_H}"/></clipPath></defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
-    `<circle class="c dot" cx="${PAD_X + 6}" cy="25.4" r="6"/>`,
+    `<circle class="c dot" cx="${PAD_X + 6}" cy="${TITLE_MID}" r="6"/>`,
     `<text class="fg title" x="${PAD_X + 20}" y="31" font-size="16" font-weight="600" clip-path="url(#title)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
     ...subOf(strand),
     ...laneOf(strand, events, frame),

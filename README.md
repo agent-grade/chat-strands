@@ -26,13 +26,30 @@ sits.
 - **Pin** lifts a strand from the person's side. The pane says who
   lifted each one.
 
-## Try it
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install strands --marketplace agent-grade/strands
+```
+
+From a shell:
+
+```sh
+claude plugin install strands --marketplace agent-grade/strands
+```
+
+In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with
+`agent-grade/strands`, then Add plugin.
+
+Then `/strands`, and ask the agent to keep the pane current.
+
+## Try it from a clone
 
 ```sh
 claude --plugin-dir /path/to/strands
 ```
-
-Then `/strands`, and ask the agent to keep the pane current.
 
 ## Develop
 

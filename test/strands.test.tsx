@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { CARD_GAP, CONTROLS_H, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
+import { CARD_GAP, CONTROLS_H, HEAD_H, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -263,6 +263,22 @@ test("on a drawn surface the opener and the open card's controls sit over the ca
     expect(await ui.find({ key: 'pin:a' })).toBeDefined()
     await ui.press({ key: 'open:a' })
     expect(await placed()).toBe(surface === 'terminal' ? 0 : 2)
+    await ui.unmount()
+  }
+})
+
+test('on a drawn surface the title is the opener; the terminal keeps its glyph', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const opener = await ui.find({ key: 'open:release' })
+
+    expect(opener?.text).toBe(surface === 'terminal' ? '▸' : 'Release ▸')
+    await ui.press({ key: 'open:release' })
+    expect((await ui.find({ key: 'open:release' }))?.text).toBe(surface === 'terminal' ? '▾' : 'Release ▾')
+    await ui.press({ key: 'open:release' })
     await ui.unmount()
   }
 })
@@ -535,7 +551,7 @@ const T = new Date(2026, 11, 6, 9, 0).getTime()
 const MIN = 60_000
 const SPAN = { from: T, to: T + 100 * MIN, summary: 0, width: WIDTH }
 
-test('a card cuts a long title, escapes it, and sizes the events by who made them', () => {
+test('a card leaves its title to the pane, and sizes the events by who made them', () => {
   const events = [
     { at: T + 0 * MIN, by: 'agent', text: '' },
     { at: T + 50 * MIN, by: 'person', text: '' },
@@ -545,9 +561,9 @@ test('a card cuts a long title, escapes it, and sizes the events by who made the
   const done = card({ ...STRAND, isDone: true }, HUE, [...events], SPAN)
   const spanEnd = (drawn: string) => Number(drawn.match(/class="c-line span"[^>]*x2="([\d.]+)"/)?.[1])
 
-  expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a…')
-  expect([...cut('abcdefghijklmnopqrstuvwxyz', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
-  expect(cut('Short', TITLE_CHARS)).toBe('Short')
+  expect(long).not.toMatch(/Fish|class="fg title"/)
+  expect([...cut('abcdefghijklmnopqrstuvwxyz', 10)]).toHaveLength(10)
+  expect(cut('Short', 10)).toBe('Short')
   expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
     ['agent', '6', '2'],
     ['person', '8', '2'],
@@ -653,7 +669,7 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
   expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
   expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
-  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="35" y="31" font-size="16"/)
+  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="25.4" r="6"/)
 })
 
 test('events too close to tell apart are stepped apart, in time order', () => {

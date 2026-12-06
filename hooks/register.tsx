@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { CARD_GAP, CONTROLS_PAD, MIN_WIDTH, OPENER_X, TITLE_MID, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
+import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -70,8 +70,8 @@ const INDENT = GUTTER + 1
 const CELL_PX = 8
 // Pixels in one cell of Box height on the desktop pane, measured there; the one number to correct.
 const CELL_H = 20
-const GLYPH_H = 16
-const OPENER_TOP = (TITLE_MID - GLYPH_H / 2) / CELL_H
+const TITLE_H = 22
+const TITLE_TOP = (TITLE_MID - TITLE_H / 2) / CELL_H
 const CONTROLS_BOTTOM = (CARD_GAP + CONTROLS_PAD) / CELL_H
 const CONTROLS_SIDE = 2
 const BARS = '▂▄▆'
@@ -500,8 +500,13 @@ export const register: Register = on => {
             card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
             altOf(strand, eventsOf(marks, strand.id), isOpen),
           )}
-          <Box position="absolute" top={OPENER_TOP} left={OPENER_X / CELL_PX}>
-            {opener(strand)}
+          <Box position="absolute" top={TITLE_TOP} left={TITLE_X / CELL_PX} width={(META_END - TITLE_X) / CELL_PX}>
+            <Button key={`open:${strand.id}`} plain hover={{ underline: true }} onPress={() => toggle(strand.id)}>
+              <Text size="heading" weight="semibold" wrap="truncate-end">
+                {strand.title}
+              </Text>
+              <Text dimColor>{isOpen ? ' ▾' : ' ▸'}</Text>
+            </Button>
           </Box>
           {isOpen && (
             <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">

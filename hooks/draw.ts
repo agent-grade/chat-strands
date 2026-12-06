@@ -1,7 +1,7 @@
 import type { Strand, Touch } from '../types'
 
-export const TITLE_CHARS = 22
-export const OPENER_X = 236
+export const TITLE_X = 35
+export const META_END = 255
 export const TITLE_MID = 25.4
 export const CONTROLS_PAD = 13
 export const CONTROLS_H = 26 + CONTROLS_PAD
@@ -340,7 +340,7 @@ const subOf = (strand: Strand): string[] => {
     )
   })
 
-  return [`<clipPath id="meta"><rect width="${TRACK_X - 16}" height="${HEAD_H}"/></clipPath>`, `<g clip-path="url(#meta)">${parts.join('')}</g>`]
+  return [`<clipPath id="meta"><rect width="${META_END}" height="${HEAD_H}"/></clipPath>`, `<g clip-path="url(#meta)">${parts.join('')}</g>`]
 }
 
 const spread = (xs: number[]): number[] =>
@@ -396,10 +396,9 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   const height = HEAD_H + body.height
 
   return svg(frame.width, height + CARD_GAP, style(hue), [
-    `<defs>${HATCH}<clipPath id="title"><rect width="${OPENER_X - 6}" height="${HEAD_H}"/></clipPath></defs>`,
+    `<defs>${HATCH}</defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${TITLE_MID}" r="6"/>`,
-    `<text class="fg title" x="${PAD_X + 20}" y="31" font-size="16" font-weight="600" clip-path="url(#title)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
     ...subOf(strand),
     ...laneOf(strand, events, frame),
     ...body.parts,

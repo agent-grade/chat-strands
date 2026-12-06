@@ -402,7 +402,7 @@ export const register: Register = on => {
       .filter(one => !one.isDone)
       .map((one, at) => ({ one, at }))
       .sort((a, b) =>
-        (sortBy === 'started' ? startOf(a.one) - startOf(b.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
+        (sortBy === 'started' ? startOf(b.one) - startOf(a.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
       )
       .map(({ one }) => one)
     const isHistory = await read($, history)

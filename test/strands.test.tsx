@@ -181,12 +181,12 @@ test('a new strand logs its note, or what it opened with, never a change from no
   await ui.unmount()
 })
 
-test('the order buttons come pull first, sort by pull by default, and by start when pressed', async ($, on) => {
+test('the order buttons come pull first, sort by pull by default, and newest first by start when pressed', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000 })
 
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'old', title: 'Old' }] })
-  await clock.advance(60_000)
   await $.tool.call({ tool: TOOL, strands: [{ id: 'hot', title: 'Hot', waits: true }] })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'new', title: 'New' }] })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const order = async () =>
@@ -199,13 +199,13 @@ test('the order buttons come pull first, sort by pull by default, and by start w
       .filter(one => one.key?.startsWith('order:'))
       .map(one => [one.key, one.props.variant])
 
-  expect(await order()).toEqual(['open:hot', 'open:old'])
+  expect(await order()).toEqual(['open:hot', 'open:new'])
   expect(await pressed()).toEqual([['order:pull', 'primary'], ['order:started', 'secondary']])
   await ui.press({ key: 'order:started' })
-  expect(await order()).toEqual(['open:old', 'open:hot'])
+  expect(await order()).toEqual(['open:new', 'open:hot'])
   expect(await pressed()).toEqual([['order:pull', 'secondary'], ['order:started', 'primary']])
   await ui.press({ key: 'order:pull' })
-  expect(await order()).toEqual(['open:hot', 'open:old'])
+  expect(await order()).toEqual(['open:hot', 'open:new'])
   await ui.unmount()
 })
 

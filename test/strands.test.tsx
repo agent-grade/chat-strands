@@ -827,16 +827,33 @@ test('events too close to tell apart are stepped apart, in time order', () => {
 test('the axis centres a label on each round time over the lane, none outside it', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
-  expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
-  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
-  expect(ticksOf(at(9, 0), at(9, 3)).map(clockOf)).toEqual(['09:00', '09:01', '09:02', '09:03'])
-  expect(ticksOf(at(9, 0), at(9, 0) + 30_000)).toEqual([at(9, 0) + 30_000])
+  expect(ticksOf(at(8, 30), at(22, 36), WIDTH).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
+  expect(ticksOf(at(9, 7), at(12, 40), WIDTH).map(clockOf)).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
+  expect(ticksOf(at(9, 0), at(9, 3), WIDTH).map(clockOf)).toEqual(['09:00', '09:01', '09:02', '09:03'])
+  expect(ticksOf(at(9, 0), at(9, 0) + 30_000, WIDTH)).toEqual([at(9, 0) + 30_000])
   const labels = [...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" x="([\d.]+)"[^>]*?( text-anchor="middle")?>([^<]*)</g)]
 
   expect(labels.map(m => m[3])).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
   expect(labels.every(m => m[2] !== undefined && Number(m[1]) >= 271)).toBe(true)
   expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['10:00', '10:01'])
   expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
+})
+
+test('axis labels never touch: a short span in a narrow lane steps out until each has clear room', () => {
+  const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
+  const boxes = (from: number, to: number, width: number) =>
+    [...axis(from, to, width).matchAll(/<text class="muted" x="([\d.]+)"[^>]*>(\d\d:\d\d)</g)].map(m => Number(m[1]))
+
+  for (const width of [520, 600, 944, 1400]) {
+    for (const [from, to] of [[at(16, 15), at(16, 55)], [at(9, 0), at(9, 3)], [at(8, 30), at(22, 36)], [at(0, 0), at(0, 0) + 3 * 86_400_000]]) {
+      const xs = boxes(from ?? 0, to ?? 0, width)
+
+      expect(xs.length).toBeGreaterThan(0)
+      expect(xs.slice(1).every((x, i) => x - (xs[i] ?? 0) >= 33 + 12)).toBe(true)
+    }
+  }
+
+  expect([...axis(at(16, 15), at(16, 55), 520).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['16:20', '16:30', '16:40', '16:50'])
 })
 
 test('wrap breaks on words, splits a word longer than a line, and caps the lines', () => {

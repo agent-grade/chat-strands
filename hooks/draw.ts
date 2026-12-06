@@ -43,6 +43,9 @@ const TEXT_X = Math.round((WHO_X + WHO_W + LOG_GAP) * 100) / 100
 const DOT_Y = 23.4
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
 const MOST_TICKS = 8
+// The widest axis label, "00:00" at 11.52 in Chrome (32.61), and the clear gap kept between two.
+const LABEL_W = 33
+const LABEL_GAP = 12
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
@@ -210,7 +213,12 @@ const statusOf = (strand: Strand): keyof typeof STATUS_W => {
 
 type Frame = { from: number; to: number; summary: number; width: number }
 
-const stepOf = (span: number): number => STEPS.find(one => span / one < MOST_TICKS) ?? STEPS[STEPS.length - 1] ?? 60_000
+const spanOf = (width: number): number => width - PAD_X - TRACK_X - 2 * INSET
+
+const stepOf = (span: number, lane: number): number =>
+  STEPS.find(step => span / step < MOST_TICKS && (step / Math.max(span, 1)) * lane >= LABEL_W + LABEL_GAP) ??
+  STEPS[STEPS.length - 1] ??
+  60_000
 
 const roundTo = (at: number, unit: number, round: (n: number) => number): number => {
   const offset = new Date(at).getTimezoneOffset() * 60_000
@@ -219,7 +227,7 @@ const roundTo = (at: number, unit: number, round: (n: number) => number): number
 }
 
 const xOf = (at: number, { from, to, width }: Frame): number =>
-  TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * (width - PAD_X - TRACK_X - 2 * INSET)
+  TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * spanOf(width)
 
 export const header = (title: string, width: number): string =>
   svg(width, HEADER_H, style(), [
@@ -254,8 +262,8 @@ export const legend = (hasSummary: boolean, width: number): string => {
   return svg(width, LEGEND_H, style(), parts)
 }
 
-export const ticksOf = (from: number, to: number): number[] => {
-  const step = stepOf(to - from)
+export const ticksOf = (from: number, to: number, width: number): number[] => {
+  const step = stepOf(to - from, spanOf(width))
   const ticks: number[] = []
 
   for (let at = roundTo(from, step, Math.floor); at <= to; at += step) {
@@ -274,9 +282,14 @@ export const axis = (from: number, to: number, width: number): string =>
     width,
     AXIS_H,
     style(),
-    ticksOf(from, to)
+    ticksOf(from, to, width)
       .map(at => ({ at, x: xOf(at, { from, to, summary: 0, width }) }))
       .filter(({ x }) => x >= TRACK_X && x <= width - PAD_X)
+      .reduce<{ at: number; x: number }[]>((kept, one) => {
+        const last = kept[kept.length - 1]
+
+        return last === undefined || one.x - last.x >= LABEL_W + LABEL_GAP ? [...kept, one] : kept
+      }, [])
       .map(({ at, x }) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`),
   )
 

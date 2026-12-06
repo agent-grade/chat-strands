@@ -639,6 +639,25 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
   expect(waiting).not.toMatch(/class="c ring/)
 })
 
+test('the first event sits a fixed 20 units into the lane, the latest 20 short of its end, at any span', () => {
+  for (const span of [2, 30, 600]) {
+    const drawn = card(
+      STRAND,
+      HUE,
+      [
+        { at: T, by: 'agent', text: '' },
+        { at: T + span * MIN, by: 'agent', text: '' },
+      ],
+      { ...SPAN, from: T, to: T + span * MIN },
+    )
+    const dots = [...drawn.matchAll(/class="c ring agent" cx="([\d.]+)"/g)].map(m => Number(m[1]))
+    const lane = drawn.match(/<rect class="soft" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/)
+
+    expect(dots[0]).toBe(Number(lane?.[1]) + 20)
+    expect(dots[1]).toBe(Number(lane?.[1]) + Number(lane?.[2]) - 20)
+  }
+})
+
 test('the pull bars sit the same gap after every status word, as the badge sits before it', () => {
   const gaps = [
     { ...STRAND },
@@ -749,7 +768,7 @@ test('events too close to tell apart are stepped apart, in time order', () => {
   expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
 })
 
-test('the axis centres a label on each round time from the one at or before the start', () => {
+test('the axis centres a label on each round time over the lane, none outside it', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
   expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
@@ -758,11 +777,9 @@ test('the axis centres a label on each round time from the one at or before the 
   expect(ticksOf(at(9, 0), at(9, 0) + 30_000)).toEqual([at(9, 0) + 30_000])
   const labels = [...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" x="([\d.]+)"[^>]*?( text-anchor="middle")?>([^<]*)</g)]
 
-  expect(labels).toHaveLength(8)
-  expect(labels.every(m => m[2] !== undefined)).toBe(true)
-  expect(labels[0]?.[3]).toBe('09:00')
-  expect(Number(labels[0]?.[1])).toBe(281)
-  expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['09:59', '10:00', '10:01'])
+  expect(labels.map(m => m[3])).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
+  expect(labels.every(m => m[2] !== undefined && Number(m[1]) >= 271)).toBe(true)
+  expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['10:00', '10:01'])
   expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 

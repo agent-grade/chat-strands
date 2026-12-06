@@ -19,8 +19,7 @@ const TRACK_X = 271
 const MID = 37
 const TRACK_H = 34
 const TRACK_Y = MID - TRACK_H / 2
-const INSET = 10
-const ARROW = 14
+const INSET = 20
 const DOT_STEP = 3
 const RING = 2
 const HUES = [28, 45, 210, 350, 180, 265, 305, 95, 150, 330]
@@ -207,18 +206,8 @@ const roundTo = (at: number, unit: number, round: (n: number) => number): number
   return round((at - offset) / unit) * unit + offset
 }
 
-const domainOf = (from: number, to: number): [number, number] => {
-  const step = stepOf(to - from)
-  const unit = STEPS[Math.max(0, STEPS.indexOf(step) - 1)] ?? step
-
-  return [roundTo(from, unit, Math.floor), roundTo(to, unit, Math.ceil)]
-}
-
-const xOf = (at: number, { from, to, width }: Frame): number => {
-  const [start, end] = domainOf(from, to)
-
-  return TRACK_X + INSET + ((at - start) / Math.max(end - start, 1)) * (width - PAD_X - TRACK_X - 2 * INSET - ARROW)
-}
+const xOf = (at: number, { from, to, width }: Frame): number =>
+  TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * (width - PAD_X - TRACK_X - 2 * INSET)
 
 export const header = (title: string, width: number): string =>
   svg(width, HEADER_H, style(), [
@@ -274,10 +263,9 @@ export const axis = (from: number, to: number, width: number): string =>
     AXIS_H,
     style(),
     ticksOf(from, to)
-      .map(
-        at =>
-          `<text class="muted" x="${xOf(at, { from, to, summary: 0, width })}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`,
-      ),
+      .map(at => ({ at, x: xOf(at, { from, to, summary: 0, width }) }))
+      .filter(({ x }) => x >= TRACK_X && x <= width - PAD_X)
+      .map(({ at, x }) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`),
   )
 
 const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { parts: string[]; height: number } => {

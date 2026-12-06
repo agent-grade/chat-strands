@@ -763,6 +763,24 @@ test('an open card marks the times from before the last compaction as approximat
   expect(times).toEqual(['~09:05', '09:50'])
 })
 
+test('the log keeps its digits, labels and texts in columns, a label as far from its time as from its text', () => {
+  const events = [
+    { at: new Date(2026, 11, 6, 9, 5).getTime(), by: 'agent', text: 'before' },
+    { at: new Date(2026, 11, 6, 9, 50).getTime(), by: 'person', text: 'after' },
+  ] as const
+  const frame = { ...SPAN, from: events[0].at, to: events[1].at, summary: new Date(2026, 11, 6, 9, 30).getTime() }
+  const drawn = card(STRAND, HUE, [...events], frame, true)
+  const xs = (pattern: RegExp) => [...drawn.matchAll(pattern)].map(m => Number(m[1]))
+  const [timeW, tildeW, whoW] = [39.56, 7.91, 27.01]
+  const [mid] = xs(/class="(?:c|muted) who" x="([\d.]+)"[^>]*text-anchor="middle"/g)
+  const [text] = xs(/class="fg log" x="([\d.]+)"/g)
+
+  expect(xs(/class="muted mono time" x="([\d.]+)"/g)).toEqual([15 - tildeW, 15])
+  expect(xs(/class="(?:c|muted) who" x="([\d.]+)"/g)).toEqual([mid, mid])
+  expect(xs(/class="fg log" x="([\d.]+)"/g)).toEqual([text, text])
+  expect(Math.round((mid - whoW / 2 - (15 + timeW)) * 100)).toBe(Math.round((text - (mid + whoW / 2)) * 100))
+})
+
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
   const events = [{ at: T + 50 * MIN, by: 'agent', text: '' }] as const
   const hatched = card(STRAND, HUE, [...events], { ...SPAN, summary: T + 40 * MIN })
@@ -788,7 +806,7 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
   expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
   expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
-  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="25.4" r="6"/)
+  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="24.8" r="6"/)
 })
 
 test('events too close to tell apart are stepped apart, in time order', () => {

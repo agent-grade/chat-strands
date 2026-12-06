@@ -32,8 +32,15 @@ const BODY_PAD = 12.8
 const NOTE_LINE_H = 21
 const CHAR_PX = 6.8
 const LEGEND_CHAR_PX = 6.8
-const WHO_X = PAD_X + 54 + 9.6
-const TEXT_X = WHO_X + 36 + 9.6
+// Advance widths measured in Chrome: "00:00" in the mono face at 12.8, "~" there, "YOU" at 11.52 weight 600.
+const TIME_W = 39.56
+const TILDE_W = 7.91
+const WHO_W = 27.01
+const LOG_GAP = 21.3
+const WHO_MID = PAD_X + TIME_W + LOG_GAP + WHO_W / 2
+const TEXT_X = PAD_X + TIME_W + LOG_GAP + WHO_W + LOG_GAP
+// The x-height middle of the pane's title over TITLE_MID, measured in a desktop shot.
+const DOT_Y = 24.8
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
 const MOST_TICKS = 8
 
@@ -293,8 +300,8 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
     const isPerson = one.by === 'person'
 
     parts.push(
-      `<text class="muted mono time" x="${PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
-      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
+      `<text class="muted mono time" x="${one.at < summary ? PAD_X - TILDE_W : PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
+      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_MID}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58" text-anchor="middle"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
     )
     wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / CHAR_PX), LOG_LINES_EACH).forEach(line => {
       parts.push(`<text class="fg log" x="${TEXT_X}" y="${y + 15}" font-size="13.6">${escape(line)}</text>`)
@@ -407,7 +414,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   return svg(frame.width, height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
-    `<circle class="c dot" cx="${PAD_X + 6}" cy="${TITLE_MID}" r="6"/>`,
+    `<circle class="c dot" cx="${PAD_X + 6}" cy="${DOT_Y}" r="6"/>`,
     ...subOf(strand),
     ...laneOf(strand, events, frame),
     ...body.parts,

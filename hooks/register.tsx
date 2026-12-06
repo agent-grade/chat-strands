@@ -249,6 +249,7 @@ const doneByPerson = async ($: Parameters<typeof read>[0]) => {
 export const register: Register = on => {
   const drafts = new Map<string, string>()
   const sent = new Map<string, number>()
+  const live = new Set<string>()
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
 
@@ -339,8 +340,8 @@ export const register: Register = on => {
     const marks = await read($, touches)
     const sortBy = await read($, order)
     const summary = await read($, compacted)
-    const now = await $.clock.now()
-    const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), now)
+    const latest = Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
+    const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), latest)
     const open = strands
       .filter(one => !one.isDone)
       .map((one, at) => ({ one, at }))
@@ -351,10 +352,10 @@ export const register: Register = on => {
     const openedId = await read($, opened)
     const shown = open.some(one => one.id === openedId) ? openedId : ''
     const closedCount = strands.length - open.length
-    const from = Math.min(...open.map(startOf), now)
+    const from = Math.min(...open.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
     const width = Math.max(MIN_WIDTH, e.props.bodyColumns * CELL_PX)
-    const frame = { from, to: now, summary, width }
+    const frame = { from, to: latest, summary, width }
     const count = open.length === 0 ? 'No strands yet.' : countOf(open)
 
     const send = async (key: string, title: string | undefined, value: string) => {
@@ -396,12 +397,20 @@ export const register: Register = on => {
       />
     )
 
-    const reply = (strand: Strand) => (
+    const wasLive = new Set(live)
+    live.clear()
+    const draftOf = (key: string, field: string) => {
+      live.add(field)
+
+      return wasLive.has(field) ? undefined : (drafts.get(key) ?? '')
+    }
+
+    const reply = (strand: Strand, field = fieldOf(strand.id, `reply:${strand.id}`)) => (
       <Input
-        key={fieldOf(strand.id, `reply:${strand.id}`)}
+        key={field}
         placeholder="Reply in this strand"
         submitLabel="send"
-        value={drafts.get(strand.id) ?? ''}
+        value={draftOf(strand.id, field)}
         onInput={value => void drafts.set(strand.id, value)}
         onSubmit={value => void send(strand.id, strand.title, value)}
       />
@@ -526,7 +535,7 @@ export const register: Register = on => {
         )}
         {Svg !== undefined && open.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}
         {Svg !== undefined && open.length > 0 && (
-          <Box>{picture(axis(from, now, width), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
+          <Box>{picture(axis(from, latest, width), `From ${clockOf(from)} to ${clockOf(latest)}`)}</Box>
         )}
         <Box flexDirection="column">{open.map(Svg === undefined ? row : cardOf)}</Box>
         {closedCount > 0 && (
@@ -539,7 +548,7 @@ export const register: Register = on => {
             key={fieldOf(NEW, NEW)}
             placeholder="A new thought, in no strand"
             submitLabel="send"
-            value={drafts.get(NEW) ?? ''}
+            value={draftOf(NEW, fieldOf(NEW, NEW))}
             onInput={value => void drafts.set(NEW, value)}
             onSubmit={value => void send(NEW, undefined, value)}
           />

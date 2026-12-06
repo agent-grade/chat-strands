@@ -314,7 +314,40 @@ test('send clears the field it was typed in, by drawing a fresh one', async ($, 
   expect(await ui.find({ key: 'new' })).toBeUndefined()
   expect(await ui.find({ key: 'reply:release:1' })).toBeDefined()
   expect(await ui.find({ key: 'new:1' })).toBeDefined()
-  expect(await values()).toEqual(['', ''])
+  expect((await values()).every(value => value === '' || value === undefined)).toBe(true)
+  await ui.unmount()
+})
+
+test('a redraw leaves a field being typed in alone, and a reopened card brings its draft back', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const field = async () => (await ui.find({ key: 'reply:release' }))?.props
+
+  await ui.press({ key: 'open:release' })
+  expect((await field())?.value).toBe('')
+  await ui.input({ key: 'reply:release', text: 'half a thou', kind: 'change' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', note: 'moved on' }] })
+  await ui.redraw()
+  expect(await field()).toBeDefined()
+  expect((await field())?.value).toBeUndefined()
+
+  await ui.press({ key: 'open:release' })
+  await ui.press({ key: 'open:release' })
+  expect((await field())?.value).toBe('half a thou')
+  await ui.unmount()
+})
+
+test('the pane is drawn from the events, not the clock, so time passing alone redraws nothing', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2026, 11, 6, 9, 0).getTime() })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  await clock.advance(10 * 60_000)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
+
+  expect(alts[2]).toBe('From 09:00 to 09:00')
   await ui.unmount()
 })
 

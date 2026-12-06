@@ -58,6 +58,9 @@ claude plugin validate .
 claude plugin test .
 ```
 
+Every release bumps `version` in `.claude-plugin/plugin.json`. Installed copies
+update only when that string changes, whatever was pushed since.
+
 ## Status
 
 Early. The API it builds on is early access and moves between releases.

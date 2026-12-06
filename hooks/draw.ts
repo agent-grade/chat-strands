@@ -39,8 +39,8 @@ const WHO_W = 27.01
 const LOG_GAP = 21.3
 const WHO_MID = PAD_X + TIME_W + LOG_GAP + WHO_W / 2
 const TEXT_X = PAD_X + TIME_W + LOG_GAP + WHO_W + LOG_GAP
-// The x-height middle of the pane's title over TITLE_MID, measured in a desktop shot.
-const DOT_Y = 24.8
+// The cap-height middle of the pane's title over TITLE_MID, measured in a desktop shot.
+const DOT_Y = 23.4
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
 const MOST_TICKS = 8
 

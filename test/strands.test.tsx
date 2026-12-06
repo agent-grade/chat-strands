@@ -806,7 +806,7 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
   expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
   expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
-  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="24.8" r="6"/)
+  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="c dot" cx="21" cy="23.4" r="6"/)
 })
 
 test('events too close to tell apart are stepped apart, in time order', () => {

@@ -763,7 +763,7 @@ test('an open card marks the times from before the last compaction as approximat
   expect(times).toEqual(['~09:05', '09:50'])
 })
 
-test('the log keeps its digits, labels and texts in columns, a label as far from its time as from its text', () => {
+test('the log keeps its digits, labels and texts in left-aligned columns, 12 apart', () => {
   const events = [
     { at: new Date(2026, 11, 6, 9, 5).getTime(), by: 'agent', text: 'before' },
     { at: new Date(2026, 11, 6, 9, 50).getTime(), by: 'person', text: 'after' },
@@ -771,14 +771,12 @@ test('the log keeps its digits, labels and texts in columns, a label as far from
   const frame = { ...SPAN, from: events[0].at, to: events[1].at, summary: new Date(2026, 11, 6, 9, 30).getTime() }
   const drawn = card(STRAND, HUE, [...events], frame, true)
   const xs = (pattern: RegExp) => [...drawn.matchAll(pattern)].map(m => Number(m[1]))
-  const [timeW, tildeW, whoW] = [39.56, 7.91, 27.01]
-  const [mid] = xs(/class="(?:c|muted) who" x="([\d.]+)"[^>]*text-anchor="middle"/g)
-  const [text] = xs(/class="fg log" x="([\d.]+)"/g)
+  const [timeW, tildeW, youW, gap] = [39.56, 7.91, 27.01, 12]
 
   expect(xs(/class="muted mono time" x="([\d.]+)"/g)).toEqual([15 - tildeW, 15])
-  expect(xs(/class="(?:c|muted) who" x="([\d.]+)"/g)).toEqual([mid, mid])
-  expect(xs(/class="fg log" x="([\d.]+)"/g)).toEqual([text, text])
-  expect(Math.round((mid - whoW / 2 - (15 + timeW)) * 100)).toBe(Math.round((text - (mid + whoW / 2)) * 100))
+  expect(xs(/class="(?:c|muted) who" x="([\d.]+)"/g).map(x => Math.round((x - 15 - timeW) * 100))).toEqual([gap * 100, gap * 100])
+  expect(xs(/class="fg log" x="([\d.]+)"/g).map(x => Math.round((x - 15 - timeW - gap - youW) * 100))).toEqual([gap * 100, gap * 100])
+  expect(drawn).not.toMatch(/who"[^>]*text-anchor/)
 })
 
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {

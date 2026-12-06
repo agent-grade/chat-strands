@@ -36,9 +36,9 @@ const LEGEND_CHAR_PX = 6.8
 const TIME_W = 39.56
 const TILDE_W = 7.91
 const WHO_W = 27.01
-const LOG_GAP = 21.3
-const WHO_MID = PAD_X + TIME_W + LOG_GAP + WHO_W / 2
-const TEXT_X = PAD_X + TIME_W + LOG_GAP + WHO_W + LOG_GAP
+const LOG_GAP = 12
+const WHO_X = PAD_X + TIME_W + LOG_GAP
+const TEXT_X = Math.round((WHO_X + WHO_W + LOG_GAP) * 100) / 100
 // The cap-height middle of the pane's title over TITLE_MID, measured in a desktop shot.
 const DOT_Y = 23.4
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
@@ -301,7 +301,7 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
 
     parts.push(
       `<text class="muted mono time" x="${one.at < summary ? PAD_X - TILDE_W : PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
-      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_MID}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58" text-anchor="middle"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
+      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
     )
     wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / CHAR_PX), LOG_LINES_EACH).forEach(line => {
       parts.push(`<text class="fg log" x="${TEXT_X}" y="${y + 15}" font-size="13.6">${escape(line)}</text>`)

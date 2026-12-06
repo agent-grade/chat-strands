@@ -501,7 +501,19 @@ test('an open card draws its note uncut and its log, empty events left out', () 
   expect([...logLines.slice(1).join('')]).toHaveLength(90)
   expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
+  expect(open).toMatch(new RegExp(`<line class="line" x1="1" y1="${HEAD_H}" x2="${WIDTH - 1}"[^>]*/><clipPath id="inner">`))
   expect(card(STRAND, HUE, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).not.toMatch(/class="line"/)
+})
+
+test('an open card marks the times from before the last compaction as approximate', () => {
+  const events = [
+    { at: new Date(2026, 11, 6, 9, 5).getTime(), by: 'agent', text: 'before' },
+    { at: new Date(2026, 11, 6, 9, 50).getTime(), by: 'agent', text: 'after' },
+  ] as const
+  const frame = { ...SPAN, from: events[0].at, to: events[1].at, summary: new Date(2026, 11, 6, 9, 30).getTime() }
+  const times = [...card(STRAND, HUE, [...events], frame, true).matchAll(/class="muted mono time"[^>]*>([^<]*)</g)].map(m => m[1])
+
+  expect(times).toEqual(['~09:05', '09:50'])
 })
 
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
@@ -529,7 +541,7 @@ test('the header is one semibold line, and every picture is drawn at the width i
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
   expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
   expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
-  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="34" y="31" font-size="16"/)
+  expect(card(STRAND, HUE, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="35" y="31" font-size="16"/)
 })
 
 test('events too close to tell apart are stepped apart, in time order', () => {
@@ -549,7 +561,7 @@ test('events too close to tell apart are stepped apart, in time order', () => {
   expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
 })
 
-test('the axis ticks on round times from the one at or before the start, and on the end of a span too short for them', () => {
+test('the axis centres a label on each round time from the one at or before the start, none off the picture', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
   expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
@@ -559,8 +571,10 @@ test('the axis ticks on round times from the one at or before the start, and on 
   const labels = [...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" x="([\d.]+)"[^>]*?( text-anchor="middle")?>([^<]*)</g)]
 
   expect(labels).toHaveLength(8)
-  expect(labels[0]?.slice(1)).toEqual(['271', undefined, '09:00'])
-  expect(labels.slice(1).every(m => m[2] !== undefined)).toBe(true)
+  expect(labels.every(m => m[2] !== undefined)).toBe(true)
+  expect(labels[0]?.[3]).toBe('09:00')
+  expect(Number(labels[0]?.[1])).toBeLessThan(271)
+  expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['10:00', '10:01'])
   expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 
@@ -572,13 +586,11 @@ test('wrap breaks on words, splits a word longer than a line, and caps the lines
   expect(wrap('', 10)).toEqual([])
 })
 
-test('hues step round the wheel so neighbours differ, and the first twelve never come close', () => {
+test('hues come from a fixed list in turn, and start over past its end', () => {
   const hues = Array.from({ length: 12 }, (_, at) => hueAt(at))
-  const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
-  expect(hues[0]).toBe(28)
-  expect(hues.every((hue, at) => apart(hue, hues[(at + 1) % hues.length] ?? hue) >= 60)).toBe(true)
-  expect(hues.every((hue, at) => hues.every((other, to) => to === at || apart(hue, other) >= 30))).toBe(true)
+  expect(hues).toEqual([28, 45, 210, 350, 180, 265, 305, 95, 150, 330, 28, 45])
+  expect(hues.some(hue => hue > 100 && hue < 140)).toBe(false)
 })
 
 test('a strand keeps its hue, by the order it was declared in, when the order flips', async ($, on) => {

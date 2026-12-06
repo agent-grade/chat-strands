@@ -10,7 +10,7 @@ const HEADER_H = 32
 const LEGEND_H = 20
 const AXIS_H = 19
 
-const PAD_X = 14
+const PAD_X = 15
 const TRACK_X = 271
 const MID = 37
 const TRACK_H = 34
@@ -19,8 +19,7 @@ const INSET = 10
 const ARROW = 14
 const DOT_STEP = 3
 const RING = 2
-const HUE_FIRST = 28
-const HUE_STEP = 150
+const HUES = [28, 45, 210, 350, 180, 265, 305, 95, 150, 330]
 const HANDLE_CHARS = 14
 const LOG_TEXT_CHARS = 90
 const LOG_LINES_EACH = 3
@@ -104,7 +103,7 @@ const HATCH =
 const svg = (width: number, height: number, css: string, parts: string[]) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><style>${css}</style>${parts.join('')}</svg>`
 
-export const hueAt = (place: number): number => (HUE_FIRST + place * HUE_STEP) % 360
+export const hueAt = (place: number): number => HUES[place % HUES.length] ?? 0
 
 export const cut = (text: string, chars: number): string => {
   const points = [...text]
@@ -255,16 +254,16 @@ export const axis = (from: number, to: number, width: number): string =>
     width,
     AXIS_H,
     style(),
-    ticksOf(from, to).map(at => {
-      const x = xOf(at, { from, to, summary: 0, width })
-
-      return x < TRACK_X
-        ? `<text class="muted" x="${TRACK_X}" y="13" font-size="11.52">${clockOf(at)}</text>`
-        : `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`
-    }),
+    ticksOf(from, to)
+      .map(at => ({ at, x: xOf(at, { from, to, summary: 0, width }) }))
+      .filter(({ x }) => x >= 0)
+      .map(
+        ({ at, x }) =>
+          `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`,
+      ),
   )
 
-const bodyOf = (strand: Strand, events: Touch[], width: number): { parts: string[]; height: number } => {
+const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { parts: string[]; height: number } => {
   const note = wrap(strand.note, Math.floor((width - 2 * PAD_X) / NOTE_CHAR_PX))
   const log = logOf(events)
 
@@ -272,7 +271,7 @@ const bodyOf = (strand: Strand, events: Touch[], width: number): { parts: string
     return { parts: [], height: 0 }
   }
 
-  const parts = [`<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`]
+  const parts: string[] = []
   let y = HEAD_H + 12.8
 
   note.forEach(line => {
@@ -288,7 +287,7 @@ const bodyOf = (strand: Strand, events: Touch[], width: number): { parts: string
     const isPerson = one.by === 'person'
 
     parts.push(
-      `<text class="muted mono" x="${PAD_X}" y="${y + 15.5}" font-size="12.8">${clockOf(one.at)}</text>`,
+      `<text class="muted mono time" x="${PAD_X}" y="${y + 15.5}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
       `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 15}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
     )
     wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / LOG_CHAR_PX), LOG_LINES_EACH).forEach(line => {
@@ -300,6 +299,7 @@ const bodyOf = (strand: Strand, events: Touch[], width: number): { parts: string
 
   return {
     parts: [
+      `<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`,
       `<clipPath id="inner"><rect width="${width - PAD_X}" height="100%"/></clipPath>`,
       `<g clip-path="url(#inner)">${parts.join('')}</g>`,
     ],
@@ -381,7 +381,7 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
 }
 
 export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false): string => {
-  const body = isOpen ? bodyOf(strand, events, frame.width) : { parts: [], height: 0 }
+  const body = isOpen ? bodyOf(strand, events, frame) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
   return svg(frame.width, height + CARD_GAP, style(hue), [

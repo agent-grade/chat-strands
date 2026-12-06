@@ -654,7 +654,7 @@ test('a card leaves its title to the pane, and sizes the events by who made them
   expect(spanEnd(long)).toBeGreaterThan(spanEnd(done))
 })
 
-test('a card carries a handle badge, a status word (a chip while it waits) and its pull as lit bars in one place', () => {
+test('a card carries a handle badge, a status word (one-colour chip while it waits) and its pull as lit bars in one place', () => {
   const waiting = card({ ...STRAND, handle: 'PR 218' }, HUE, [], SPAN)
   const idle = card({ ...STRAND, isWaiting: false, pull: 0 }, HUE, [], SPAN)
   const pinned = card({ ...STRAND, isWaiting: false, isPinned: true }, HUE, [], SPAN)
@@ -672,7 +672,8 @@ test('a card carries a handle badge, a status word (a chip while it waits) and i
   expect(bars(waiting).map(m => Number(m[2]) + Number(m[3]))).toEqual([58.2, 58.2, 58.2])
   expect(waiting).not.toMatch(/class="c ring/)
   expect(waiting).toMatch(/<rect class="chip"[^>]*rx="9.5"\/><text class="on-chip status"[^>]*font-weight="600"/)
-  expect(waiting).toMatch(/\.chip\{fill:hsl\(\d+,58%,32%\)\}\.on-chip\{fill:#ffffff\}/)
+  expect(waiting).toMatch(/\.fg\{fill:(#\w+)\}.*\.chip\{fill:\1\}\.on-chip\{fill:#ffffff\}/)
+  expect(card({ ...STRAND }, 210, [], SPAN).match(/\.chip\{[^}]*\}/g)).toEqual(waiting.match(/\.chip\{[^}]*\}/g))
   expect([idle, pinned].filter(one => one.includes('class="chip"'))).toEqual([])
 })
 

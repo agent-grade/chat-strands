@@ -50,7 +50,6 @@ type Tokens = {
   sl: number
   ll: number
   lt: number
-  lc: number
 }
 
 const LIGHT: Tokens = {
@@ -63,7 +62,6 @@ const LIGHT: Tokens = {
   sl: 58,
   ll: 44,
   lt: 90,
-  lc: 32,
 }
 
 const DARK: Tokens = {
@@ -76,7 +74,6 @@ const DARK: Tokens = {
   sl: 62,
   ll: 66,
   lt: 22,
-  lc: 66,
 }
 
 const rules = (k: Tokens, hue: number, sl = k.sl) =>
@@ -93,7 +90,7 @@ const rules = (k: Tokens, hue: number, sl = k.sl) =>
     `.c{fill:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.c-line{stroke:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.ct{fill:hsl(${hue},${sl}%,${k.lt}%)}`,
-    `.chip{fill:hsl(${hue},${sl}%,${k.lc}%)}`,
+    `.chip{fill:${k.fg}}`,
     `.on-chip{fill:${k.panel}}`,
   ].join('')
 

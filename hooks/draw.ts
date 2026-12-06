@@ -187,7 +187,7 @@ export const liftOf = (strand: Strand): string => {
   return isAgents ? 'lifted by the agent' : ''
 }
 
-const STATUS_W = { 'waits on you': 77.81, pinned: 40.73, open: 29.92, closed: 39.48 } as const
+const STATUS_W = { 'waits on you': 74.42, pinned: 40.73, open: 29.92, closed: 39.48 } as const
 const CHIP_PAD = 6.4
 const MUTED_SL = 12
 const HANDLE_CHAR_PX = 7.52
@@ -333,7 +333,7 @@ const subOf = (strand: Strand): string[] => {
   if (status === 'waits on you') {
     parts.push(
       `<rect class="chip" x="${x}" y="41.7" width="${STATUS_W[status] + 2 * CHIP_PAD}" height="19" rx="9.5"/>`,
-      `<text class="on-chip status" x="${x + CHIP_PAD}" y="55.5" font-size="12.8" font-weight="600" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
+      `<text class="on-chip status" x="${x + CHIP_PAD}" y="55.5" font-size="12.8" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
     )
     x += 2 * CHIP_PAD
   } else {

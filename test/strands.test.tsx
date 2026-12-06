@@ -1061,3 +1061,14 @@ test('a closed card shows collapsed in the section, however it was open before i
   await ui.press({ key: 'history' })
   await ui.unmount()
 })
+
+test('the new-thought field ends the pane with room under it for its focus ring', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const boxes = await ui.findAll({ type: 'Box' })
+
+  expect(boxes.at(-1)?.props.paddingBottom).toBe('sm')
+  expect((await ui.findAll({ type: 'Input' })).at(-1)?.props.placeholder).toBe('A new thought, in no strand')
+  await ui.unmount()
+})

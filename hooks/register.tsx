@@ -636,7 +636,7 @@ export const register: Register = on => {
           </Box>
         )}
         {isHistory && <Box flexDirection="column">{gone.map(Svg === undefined ? row : cardOf)}</Box>}
-        <Box flexDirection="column" width="100%" paddingLeft={indent}>
+        <Box flexDirection="column" width="100%" paddingLeft={indent} paddingBottom="sm">
           <Input
             key={fieldOf(NEW, NEW)}
             placeholder="A new thought, in no strand"

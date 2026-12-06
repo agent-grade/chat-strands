@@ -424,6 +424,7 @@ export const register: Register = on => {
         key={`resolve:${strand.id}`}
         label="Resolve"
         onPress={async () => {
+          void send(strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: true })
           await update($, closed, ids => [...ids, strand.id])
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')

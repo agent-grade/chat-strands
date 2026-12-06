@@ -474,6 +474,40 @@ test('Resolve closes a strand and the next prompt tells the agent', async ($, on
   )
 })
 
+test('Resolve sends what the reply box holds, then closes; with the box empty it only closes', async ($, on) => {
+  mock.clock(on)
+  const sent: { text: string; context: string[] }[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push({ text: e.text, context: [...(e.context ?? [])] })
+
+    return { text: e.text }
+  })
+
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'release', title: 'Release' },
+      { id: 'invoice', title: 'Invoice' },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  await ui.press({ key: 'open:release' })
+  await ui.input({ key: 'reply:release', text: 'ship it', kind: 'change' })
+  await ui.press({ key: 'resolve:release' })
+  await ui.press({ key: 'open:invoice' })
+  await ui.input({ key: 'reply:invoice', text: '   ', kind: 'change' })
+  await ui.press({ key: 'resolve:invoice' })
+  await ui.unmount()
+
+  expect(sent.map(one => one.text)).toEqual(['[Release] ship it'])
+
+  const answer = await $.tool.call({ tool: TOOL, strands: [{ id: 'next', title: 'Next' }] })
+
+  expect(answer.result).toBe('1 open, 2 closed. The person closed these strands in the Strands pane: Release; Invoice.')
+})
+
 test('a pinned strand rises above one the agent left low', async ($, on) => {
   mock.clock(on)
   await $.tool.call({

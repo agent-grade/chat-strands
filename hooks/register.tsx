@@ -483,10 +483,8 @@ export const register: Register = on => {
                 </Box>
               ))}
             </Box>
-            <Box width="100%">
-              <Box flexDirection="column" flexGrow={1}>
-                {reply(strand)}
-              </Box>
+            <Box flexGrow={1} width="100%" minWidth={0}>
+              {reply(strand)}
             </Box>
             <Box gap={1}>{actions(strand)}</Box>
           </Box>
@@ -513,7 +511,7 @@ export const register: Register = on => {
           </Box>
           {isOpen && (
             <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">
-              <Box flexGrow={1} flexShrink={1}>
+              <Box flexGrow={1} flexShrink={1} width="100%" minWidth={0}>
                 {reply(strand)}
               </Box>
               {actions(strand)}
@@ -551,7 +549,7 @@ export const register: Register = on => {
             <Text dimColor>{closedCount} closed</Text>
           </Box>
         )}
-        <Box flexDirection="column" width="100%" paddingLeft={indent}>
+        <Box flexGrow={1} width="100%" minWidth={0} paddingLeft={indent}>
           <Input
             key={fieldOf(NEW, NEW)}
             placeholder="A new thought, in no strand"

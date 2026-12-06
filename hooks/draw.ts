@@ -1,6 +1,8 @@
 import type { Strand, Touch } from '../types'
 
-export const TITLE_CHARS = 24
+export const TITLE_CHARS = 22
+export const OPENER_X = 236
+export const CONTROLS_H = 42
 export const HEAD_H = 75
 export const CARD_GAP = 8
 export const MIN_WIDTH = 520
@@ -23,13 +25,14 @@ const HUES = [28, 45, 210, 350, 180, 265, 305, 95, 150, 330]
 const HANDLE_CHARS = 14
 const LOG_TEXT_CHARS = 90
 const LOG_LINES_EACH = 3
-const LOG_LINE_H = 22.3
+const LOG_LINE_H = 21.1
+const ROW_GAP = 5.6
+const BODY_PAD = 12.8
 const NOTE_LINE_H = 21
-const NOTE_CHAR_PX = 6.8
+const CHAR_PX = 6.8
 const LEGEND_CHAR_PX = 6.8
-const LOG_CHAR_PX = 7.2
 const WHO_X = PAD_X + 54 + 9.6
-const TEXT_X = WHO_X + 67 + 9.6
+const TEXT_X = WHO_X + 36 + 9.6
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
 const MOST_TICKS = 8
 
@@ -264,15 +267,11 @@ export const axis = (from: number, to: number, width: number): string =>
   )
 
 const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { parts: string[]; height: number } => {
-  const note = wrap(strand.note, Math.floor((width - 2 * PAD_X) / NOTE_CHAR_PX))
   const log = logOf(events)
-
-  if (note.length === 0 && log.length === 0) {
-    return { parts: [], height: 0 }
-  }
-
+  const isLogged = log.some(one => one.by === 'agent' && one.text === cut(strand.note, LOG_TEXT_CHARS))
+  const note = isLogged ? [] : wrap(strand.note, Math.floor((width - 2 * PAD_X) / CHAR_PX))
   const parts: string[] = []
-  let y = HEAD_H + 12.8
+  let y = HEAD_H + BODY_PAD
 
   note.forEach(line => {
     parts.push(`<text class="muted note" x="${PAD_X}" y="${y + 14.5}" font-size="13.6">${escape(line)}</text>`)
@@ -280,22 +279,24 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
   })
 
   if (note.length > 0 && log.length > 0) {
-    y += 12.8
+    y += BODY_PAD
   }
 
   log.forEach(one => {
     const isPerson = one.by === 'person'
 
     parts.push(
-      `<text class="muted mono time" x="${PAD_X}" y="${y + 15.5}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
-      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 15}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
+      `<text class="muted mono time" x="${PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
+      `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
     )
-    wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / LOG_CHAR_PX), LOG_LINES_EACH).forEach(line => {
-      parts.push(`<text class="fg log" x="${TEXT_X}" y="${y + 16}" font-size="14.4">${escape(line)}</text>`)
+    wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / CHAR_PX), LOG_LINES_EACH).forEach(line => {
+      parts.push(`<text class="fg log" x="${TEXT_X}" y="${y + 15}" font-size="13.6">${escape(line)}</text>`)
       y += LOG_LINE_H
     })
-    y += 5.6
+    y += ROW_GAP
   })
+
+  const content = note.length + log.length === 0 ? HEAD_H : y - (log.length > 0 ? ROW_GAP : 0) + BODY_PAD
 
   return {
     parts: [
@@ -303,7 +304,7 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
       `<clipPath id="inner"><rect width="${width - PAD_X}" height="100%"/></clipPath>`,
       `<g clip-path="url(#inner)">${parts.join('')}</g>`,
     ],
-    height: y - 5.6 + 14.4 - HEAD_H,
+    height: content + CONTROLS_H - HEAD_H,
   }
 }
 
@@ -385,10 +386,10 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   const height = HEAD_H + body.height
 
   return svg(frame.width, height + CARD_GAP, style(hue), [
-    `<defs>${HATCH}</defs>`,
+    `<defs>${HATCH}<clipPath id="title"><rect width="${OPENER_X - 6}" height="${HEAD_H}"/></clipPath></defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="25.4" r="6"/>`,
-    `<text class="fg title" x="${PAD_X + 20}" y="31" font-size="16" font-weight="600" clip-path="url(#meta)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
+    `<text class="fg title" x="${PAD_X + 20}" y="31" font-size="16" font-weight="600" clip-path="url(#title)">${escape(cut(strand.title, TITLE_CHARS))}</text>`,
     ...subOf(strand),
     ...laneOf(strand, events, frame),
     ...body.parts,

@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { CARD_GAP, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
+import { CARD_GAP, CONTROLS_H, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -240,6 +240,32 @@ test('a strand stored without events gets a lane, and old events read as no text
   await ui.unmount()
 })
 
+test("on a drawn surface the opener and the open card's controls sit over the card, not beside it", async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Beta' },
+    ],
+  })
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const placed = async () =>
+      (await ui.findAll({ type: 'Box' })).filter(one => one.props.position === 'absolute').length
+
+    await ui.press({ key: 'open:a' })
+    expect(await placed()).toBe(surface === 'terminal' ? 0 : 3)
+    expect(await ui.find({ key: 'reply:a' })).toBeDefined()
+    expect(await ui.find({ key: 'resolve:a' })).toBeDefined()
+    expect(await ui.find({ key: 'pin:a' })).toBeDefined()
+    await ui.press({ key: 'open:a' })
+    expect(await placed()).toBe(surface === 'terminal' ? 0 : 2)
+    await ui.unmount()
+  }
+})
+
 test('a reply goes out as the person, addressed to its strand', async ($, on) => {
   mock.clock(on)
   const sent: string[] = []
@@ -438,8 +464,8 @@ test('a card cuts a long title, escapes it, and sizes the events by who made the
   const done = card({ ...STRAND, isDone: true }, HUE, [...events], SPAN)
   const spanEnd = (drawn: string) => Number(drawn.match(/class="c-line span"[^>]*x2="([\d.]+)"/)?.[1])
 
-  expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a ti…')
-  expect([...cut('Fish & chips <for> a title far too long to fit', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
+  expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a…')
+  expect([...cut('abcdefghijklmnopqrstuvwxyz', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
   expect(cut('Short', TITLE_CHARS)).toBe('Short')
   expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
     ['agent', '6', '2'],
@@ -477,7 +503,7 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
   expect(waiting).not.toMatch(/class="c ring/)
 })
 
-test('an open card draws its note uncut and its log, empty events left out', () => {
+test('an open card draws its note uncut unless the log says it, its log, and room for its controls', () => {
   const note = 'word '.repeat(60).trim()
   const long = 'x'.repeat(400)
   const events = [
@@ -502,7 +528,12 @@ test('an open card draws its note uncut and its log, empty events left out', () 
   expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
   expect(open).toMatch(new RegExp(`<line class="line" x1="1" y1="${HEAD_H}" x2="${WIDTH - 1}"[^>]*/><clipPath id="inner">`))
-  expect(card(STRAND, HUE, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).not.toMatch(/class="line"/)
+  expect(card(STRAND, HUE, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).toMatch(
+    new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CONTROLS_H + CARD_GAP}"`),
+  )
+  expect(card({ ...STRAND, note: 'Approved' }, HUE, [{ at: 0, by: 'agent', text: 'Approved' }], SPAN, true)).not.toMatch(
+    /class="muted note"/,
+  )
 })
 
 test('an open card marks the times from before the last compaction as approximate', () => {

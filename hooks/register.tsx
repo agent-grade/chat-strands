@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { MIN_WIDTH, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
+import { MIN_WIDTH, OPENER_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -68,6 +68,9 @@ const TEXT_CHARS = 90
 const GUTTER = 2
 const INDENT = GUTTER + 1
 const CELL_PX = 8
+const OPENER_TOP = 1.5
+const CONTROLS_BOTTOM = 2
+const CONTROLS_SIDE = 2
 const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
@@ -340,7 +343,8 @@ export const register: Register = on => {
     const shown = open.some(one => one.id === openedId) ? openedId : ''
     const closedCount = strands.length - open.length
     const from = Math.min(...open.map(startOf), now)
-    const width = Math.max(MIN_WIDTH, (e.props.bodyColumns - INDENT) * CELL_PX)
+    const indent = Svg === undefined ? INDENT : 0
+    const width = Math.max(MIN_WIDTH, e.props.bodyColumns * CELL_PX)
     const frame = { from, to: now, summary, width }
     const count = open.length === 0 ? 'No strands yet.' : countOf(open)
 
@@ -372,118 +376,132 @@ export const register: Register = on => {
         </Box>
       )
 
-    const head = (strand: Strand) => {
-      const isOpen = strand.id === shown
-      const toggler = (
-        <Box width={GUTTER} flexShrink={0} alignSelf={Svg === undefined ? 'center' : 'flex-start'} marginTop={Svg === undefined ? 0 : 1}>
-          <Button
-            key={`open:${strand.id}`}
-            plain
-            label={isOpen ? '▾' : '▸'}
-            onPress={() => toggle(strand.id)}
-          />
-        </Box>
-      )
+    const opener = (strand: Strand) => (
+      <Button
+        key={`open:${strand.id}`}
+        plain
+        label={strand.id === shown ? '▾' : '▸'}
+        onPress={() => toggle(strand.id)}
+      />
+    )
 
-      if (Svg === undefined) {
-        return (
-          <Box gap={1}>
-            {toggler}
-            <Text color={themeOf(strand.id)}>●</Text>
-            <Box flexShrink={1}>
-              <Text weight="bold" wrap="truncate-end">
-                {strand.title}
-              </Text>
-            </Box>
-            {strand.isWaiting && <Text color="warning">waits on you</Text>}
-            <Box flexShrink={0}>
-              <Text color={themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
-              <Text color="inactive">{BARS.slice(strand.pull)}</Text>
-            </Box>
+    const reply = (strand: Strand) => (
+      <Input
+        key={`reply:${strand.id}`}
+        placeholder="Reply in this strand"
+        submitLabel="send"
+        value={drafts.get(strand.id) ?? ''}
+        onInput={value => void drafts.set(strand.id, value)}
+        onSubmit={value => void send(strand.id, strand.title, value)}
+      />
+    )
+
+    const actions = (strand: Strand) => [
+      <Button
+        key={`resolve:${strand.id}`}
+        label="Resolve"
+        onPress={async () => {
+          await change(strand.id, { isDone: true })
+          await update($, closed, ids => [...ids, strand.id])
+          await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
+          await update($, opened, () => '')
+        }}
+      />,
+      <Button
+        key={`pin:${strand.id}`}
+        label={strand.isPinned ? 'Unpin' : 'Pin'}
+        onPress={async () => {
+          await change(strand.id, { isPinned: !strand.isPinned })
+          await update($, pins, ({ [strand.id]: queued, ...rest }) =>
+            queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
+          )
+          await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
+        }}
+      />,
+    ]
+
+    const row = (strand: Strand) => (
+      <Box flexDirection="column" gap={1}>
+        <Box gap={1}>
+          <Box width={GUTTER} flexShrink={0}>
+            {opener(strand)}
           </Box>
-        )
-      }
+          <Text color={themeOf(strand.id)}>●</Text>
+          <Box flexShrink={1}>
+            <Text weight="bold" wrap="truncate-end">
+              {strand.title}
+            </Text>
+          </Box>
+          {strand.isWaiting && <Text color="warning">waits on you</Text>}
+          <Box flexShrink={0}>
+            <Text color={themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
+            <Text color="inactive">{BARS.slice(strand.pull)}</Text>
+          </Box>
+        </Box>
+        {strand.id === shown && (
+          <Box flexDirection="column" gap={1} width="100%" paddingLeft={INDENT}>
+            {strand.note !== '' && <Text>{strand.note}</Text>}
+            <Box flexDirection="column">
+              {logOf(eventsOf(marks, strand.id)).map(one => (
+                <Box gap={1}>
+                  <Text mono dimColor tabular>
+                    {clockOf(one.at)}
+                  </Text>
+                  <Box width={3} flexShrink={0}>
+                    {one.by === 'person' ? (
+                      <Text weight="bold" color="suggestion">
+                        YOU
+                      </Text>
+                    ) : (
+                      <Text dimColor>ME</Text>
+                    )}
+                  </Box>
+                  <Text>{one.text}</Text>
+                </Box>
+              ))}
+            </Box>
+            <Box width="100%">
+              <Box flexDirection="column" flexGrow={1}>
+                {reply(strand)}
+              </Box>
+            </Box>
+            <Box gap={1}>{actions(strand)}</Box>
+          </Box>
+        )}
+      </Box>
+    )
+
+    const cardOf = (strand: Strand) => {
+      const isOpen = strand.id === shown
 
       return (
-        <Box gap={1}>
-          {toggler}
+        <Box key={`card:${strand.id}`}>
           {picture(
             card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
             altOf(strand, eventsOf(marks, strand.id), isOpen),
+          )}
+          <Box position="absolute" top={OPENER_TOP} left={OPENER_X / CELL_PX}>
+            {opener(strand)}
+          </Box>
+          {isOpen && (
+            <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">
+              <Box flexGrow={1} flexShrink={1}>
+                {reply(strand)}
+              </Box>
+              {actions(strand)}
+            </Box>
           )}
         </Box>
       )
     }
 
-    const body = (strand: Strand) => (
-      <Box flexDirection="column" gap={1} width="100%" paddingLeft={INDENT}>
-        {Svg === undefined && strand.note !== '' && <Text>{strand.note}</Text>}
-        {Svg === undefined && (
-          <Box flexDirection="column">
-            {logOf(eventsOf(marks, strand.id)).map(one => (
-              <Box gap={1}>
-                <Text mono dimColor tabular>
-                  {clockOf(one.at)}
-                </Text>
-                <Box width={3} flexShrink={0}>
-                  {one.by === 'person' ? (
-                    <Text weight="bold" color="suggestion">
-                      YOU
-                    </Text>
-                  ) : (
-                    <Text dimColor>ME</Text>
-                  )}
-                </Box>
-                <Text>{one.text}</Text>
-              </Box>
-            ))}
-          </Box>
-        )}
-        <Box width="100%">
-          <Box flexDirection="column" flexGrow={1}>
-            <Input
-              key={`reply:${strand.id}`}
-              placeholder="Reply in this strand"
-              submitLabel="send"
-              value={drafts.get(strand.id) ?? ''}
-              onInput={value => void drafts.set(strand.id, value)}
-              onSubmit={value => void send(strand.id, strand.title, value)}
-            />
-          </Box>
-        </Box>
-        <Box gap={1}>
-          <Button
-            key={`resolve:${strand.id}`}
-            label="Resolve"
-            onPress={async () => {
-              await change(strand.id, { isDone: true })
-              await update($, closed, ids => [...ids, strand.id])
-              await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
-              await update($, opened, () => '')
-            }}
-          />
-          <Button
-            key={`pin:${strand.id}`}
-            label={strand.isPinned ? 'Unpin' : 'Pin'}
-            onPress={async () => {
-              await change(strand.id, { isPinned: !strand.isPinned })
-              await update($, pins, ({ [strand.id]: queued, ...rest }) =>
-                queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
-              )
-              await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
-            }}
-          />
-        </Box>
-      </Box>
-    )
-
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
-        <Box paddingLeft={INDENT}>
+        <Box paddingLeft={indent}>
           {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width), count)}
         </Box>
         {open.length > 0 && (
-          <Box gap={1} paddingLeft={INDENT} alignItems="center">
+          <Box gap={1} paddingLeft={indent} alignItems="center">
             <Text dimColor>Order by</Text>
             {ORDERS.map(one => (
               <Button
@@ -495,26 +513,17 @@ export const register: Register = on => {
             ))}
           </Box>
         )}
+        {Svg !== undefined && open.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}
         {Svg !== undefined && open.length > 0 && (
-          <Box paddingLeft={INDENT}>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>
+          <Box>{picture(axis(from, now, width), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
         )}
-        {Svg !== undefined && open.length > 0 && (
-          <Box paddingLeft={INDENT}>{picture(axis(from, now, width), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
-        )}
-        <Box flexDirection="column">
-          {open.map(strand => (
-            <Box flexDirection="column" gap={1}>
-              {head(strand)}
-              {strand.id === shown && body(strand)}
-            </Box>
-          ))}
-        </Box>
+        <Box flexDirection="column">{open.map(Svg === undefined ? row : cardOf)}</Box>
         {closedCount > 0 && (
-          <Box paddingLeft={INDENT}>
+          <Box paddingLeft={indent}>
             <Text dimColor>{closedCount} closed</Text>
           </Box>
         )}
-        <Box flexDirection="column" width="100%" paddingLeft={INDENT}>
+        <Box flexDirection="column" width="100%" paddingLeft={indent}>
           <Input
             key={NEW}
             placeholder="A new thought, in no strand"

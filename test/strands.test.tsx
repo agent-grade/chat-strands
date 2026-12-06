@@ -5,7 +5,7 @@ import { CARD_GAP, CONTROLS_H, HEAD_H, axis, card, clockOf, cut, header, hueAt, 
 const PANE = {
   plugin: 'strands',
   component: 'Pane',
-  requestId: 'strands',
+  requestId: 'Strands',
   props: {
     title: 'Strands',
     isFocused: false,

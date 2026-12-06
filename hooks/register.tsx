@@ -4,7 +4,7 @@ import type { CoreEngineInterface, Register } from 'claude-code'
 import type { Order, Strand, Touch } from '../types'
 import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
-const PANE = 'strands'
+const PANE = 'Strands'
 const TOOL = 'mcp__strands__update'
 const NEW = 'new'
 

@@ -50,6 +50,7 @@ type Tokens = {
   sl: number
   ll: number
   lt: number
+  lc: number
 }
 
 const LIGHT: Tokens = {
@@ -62,6 +63,7 @@ const LIGHT: Tokens = {
   sl: 58,
   ll: 44,
   lt: 90,
+  lc: 32,
 }
 
 const DARK: Tokens = {
@@ -74,6 +76,7 @@ const DARK: Tokens = {
   sl: 62,
   ll: 66,
   lt: 22,
+  lc: 66,
 }
 
 const rules = (k: Tokens, hue: number, sl = k.sl) =>
@@ -90,6 +93,8 @@ const rules = (k: Tokens, hue: number, sl = k.sl) =>
     `.c{fill:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.c-line{stroke:hsl(${hue},${sl}%,${k.ll}%)}`,
     `.ct{fill:hsl(${hue},${sl}%,${k.lt}%)}`,
+    `.chip{fill:hsl(${hue},${sl}%,${k.lc}%)}`,
+    `.on-chip{fill:${k.panel}}`,
   ].join('')
 
 const style = (hue = 0, sl?: number) =>
@@ -185,7 +190,8 @@ export const liftOf = (strand: Strand): string => {
   return isAgents ? 'lifted by the agent' : ''
 }
 
-const STATUS_W = { 'waits on you': 74.42, pinned: 40.73, open: 29.92, closed: 39.5 } as const
+const STATUS_W = { 'waits on you': 77.81, pinned: 40.73, open: 29.92, closed: 39.48 } as const
+const CHIP_PAD = 6.4
 const MUTED_SL = 12
 const HANDLE_CHAR_PX = 7.52
 const SUB_GAP = 9.6
@@ -326,9 +332,19 @@ const subOf = (strand: Strand): string[] => {
   ]
 
   x += size + SUB_GAP
-  parts.push(
-    `<text class="muted status" x="${x}" y="55.5" font-size="12.8" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
-  )
+
+  if (status === 'waits on you') {
+    parts.push(
+      `<rect class="chip" x="${x}" y="41.7" width="${STATUS_W[status] + 2 * CHIP_PAD}" height="19" rx="9.5"/>`,
+      `<text class="on-chip status" x="${x + CHIP_PAD}" y="55.5" font-size="12.8" font-weight="600" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
+    )
+    x += 2 * CHIP_PAD
+  } else {
+    parts.push(
+      `<text class="muted status" x="${x}" y="55.5" font-size="12.8" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
+    )
+  }
+
   x += STATUS_W[status] + SUB_GAP
   ;[6, 10, 14].forEach((height, at) => {
     parts.push(

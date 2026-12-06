@@ -647,14 +647,14 @@ test('a card leaves its title to the pane, and sizes the events by who made them
   expect(long).not.toMatch(/<svg[^>]* width=/)
   expect(long).toMatch(/\.card\{fill:#ffffff;stroke:#d9dee6\}.*\.c\{fill:hsl\(\d+,58%,44%\)\}.*\.ct\{fill:hsl\(\d+,58%,90%\)\}/)
   expect(long).toMatch(
-    /@media \(prefers-color-scheme: dark\)\{\.card\{fill:#1a1e26;stroke:#2c333f\}.*\.c\{fill:hsl\(\d+,62%,66%\)\}.*\.ct\{fill:hsl\(\d+,62%,22%\)\}\}/,
+    /@media \(prefers-color-scheme: dark\)\{\.card\{fill:#1a1e26;stroke:#2c333f\}.*\.c\{fill:hsl\(\d+,62%,66%\)\}.*\.ct\{fill:hsl\(\d+,62%,22%\)\}.*\}/,
   )
   expect(long).toMatch(/class="c arrow"/)
   expect(done).not.toMatch(/class="c arrow"/)
   expect(spanEnd(long)).toBeGreaterThan(spanEnd(done))
 })
 
-test('a card carries a handle badge, a status word and its pull as lit bars in one place', () => {
+test('a card carries a handle badge, a status word (a chip while it waits) and its pull as lit bars in one place', () => {
   const waiting = card({ ...STRAND, handle: 'PR 218' }, HUE, [], SPAN)
   const idle = card({ ...STRAND, isWaiting: false, pull: 0 }, HUE, [], SPAN)
   const pinned = card({ ...STRAND, isWaiting: false, isPinned: true }, HUE, [], SPAN)
@@ -662,7 +662,7 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
 
   expect(waiting).toMatch(/<rect class="ct"[^>]*\/><text class="fg mono handle"[^>]*>PR 218</)
   expect(idle).toMatch(/<rect class="dash"[^>]*stroke-dasharray="3 2"\/><text class="muted mono handle"[^>]*>no handle</)
-  expect([waiting, idle, pinned].map(one => one.match(/class="muted status"[^>]*>([^<]*)</)?.[1])).toEqual([
+  expect([waiting, idle, pinned].map(one => one.match(/class="(?:muted|on-chip) status"[^>]*>([^<]*)</)?.[1])).toEqual([
     'waits on you',
     'open',
     'pinned',
@@ -671,6 +671,9 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
   expect(bars(idle).map(m => m[1])).toEqual(['off', 'off', 'off'])
   expect(bars(waiting).map(m => Number(m[2]) + Number(m[3]))).toEqual([58.2, 58.2, 58.2])
   expect(waiting).not.toMatch(/class="c ring/)
+  expect(waiting).toMatch(/<rect class="chip"[^>]*rx="9.5"\/><text class="on-chip status"[^>]*font-weight="600"/)
+  expect(waiting).toMatch(/\.chip\{fill:hsl\(\d+,58%,32%\)\}\.on-chip\{fill:#ffffff\}/)
+  expect([idle, pinned].filter(one => one.includes('class="chip"'))).toEqual([])
 })
 
 test('the first event sits a fixed 20 units into the lane, the latest 20 short of its end, at any span', () => {
@@ -692,14 +695,15 @@ test('the first event sits a fixed 20 units into the lane, the latest 20 short o
   }
 })
 
-test('the pull bars sit the same gap after every status word, as the badge sits before it', () => {
+test('the pull bars sit the same gap after every status word or chip, as the badge sits before it', () => {
   const gaps = [
     { ...STRAND },
     { ...STRAND, isWaiting: false, isPinned: true },
     { ...STRAND, isWaiting: false, handle: 'PR 218' },
   ].map(strand => {
     const drawn = card(strand, HUE, [], SPAN)
-    const [, x, length] = drawn.match(/class="muted status" x="([\d.]+)"[^>]*textLength="([\d.]+)" lengthAdjust="spacing"/) ?? []
+    const chip = drawn.match(/<rect class="chip" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/)
+    const [, x, length] = chip ?? drawn.match(/class="muted status" x="([\d.]+)"[^>]*textLength="([\d.]+)" lengthAdjust="spacing"/) ?? []
     const bar = drawn.match(/<rect class="(?:c|off) bar" x="([\d.]+)"/)?.[1]
     const [, badgeX, badgeW] = drawn.match(/<rect class="(?:dash|ct)" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/) ?? []
 
@@ -968,7 +972,7 @@ test('Reopen puts a strand back as it was, the next prompt tells the agent, and 
   await ui.press({ key: 'open:release' })
   await ui.press({ key: 'reopen:release' })
 
-  expect(await drawnIn(ui, /<text class="muted status"[^>]*>([^<]*)<\/text>/g)).toEqual(['waits on you'])
+  expect(await drawnIn(ui, /<text class="(?:muted|on-chip) status"[^>]*>([^<]*)<\/text>/g)).toEqual(['waits on you'])
   expect(await ui.find({ key: 'resolve:release' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /closed/ })).toBeUndefined()
   expect(titles).toEqual(['Strands · 1 wait'])

@@ -76,11 +76,6 @@ const TITLE_H = 22
 const TITLE_TOP = (TITLE_MID - TITLE_H / 2) / CELL_H
 const CONTROLS_BOTTOM = (CARD_GAP + CONTROLS_PAD) / CELL_H
 const CONTROLS_SIDE = 2
-// Cells a desktop Button or submit label takes beyond its text, a guess until seen in the pane.
-const BUTTON_PAD = 4
-
-const fieldWidth = (columns: number, beside: string[]) =>
-  Math.max(1, beside.reduce((left, label) => left - label.length - BUTTON_PAD - 1, columns))
 const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
@@ -517,8 +512,10 @@ export const register: Register = on => {
                 </Box>
               ))}
             </Box>
-            <Box flexGrow={1} width="100%" minWidth={0}>
-              {reply(strand)}
+            <Box width="100%">
+              <Box flexDirection="column" flexGrow={1}>
+                {reply(strand)}
+              </Box>
             </Box>
             <Box gap={1}>{actions(strand)}</Box>
           </Box>
@@ -545,11 +542,7 @@ export const register: Register = on => {
           </Box>
           {isOpen && (
             <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">
-              <Box
-                flexShrink={1}
-                minWidth={0}
-                width={fieldWidth(e.props.bodyColumns - 2 * CONTROLS_SIDE, ['send', 'Resolve', strand.isPinned ? 'Unpin' : 'Pin'])}
-              >
+              <Box flexGrow={1} flexShrink={1}>
                 {reply(strand)}
               </Box>
               {actions(strand)}
@@ -587,7 +580,7 @@ export const register: Register = on => {
             <Text dimColor>{closedCount} closed</Text>
           </Box>
         )}
-        <Box width={fieldWidth(e.props.bodyColumns, ['send'])} minWidth={0} paddingLeft={indent}>
+        <Box flexDirection="column" width="100%" paddingLeft={indent}>
           <Input
             key={fieldOf(NEW, NEW)}
             placeholder="A new thought, in no strand"

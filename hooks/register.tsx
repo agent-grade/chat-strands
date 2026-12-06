@@ -355,13 +355,14 @@ export const register: Register = on => {
         return
       }
 
-      drafts.delete(key)
-      await update($, drawn, n => n + 1)
-      await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
       void $.prompt.submit({
         text: title === undefined ? text : `[${title}] ${text}`,
         asUser: true,
+        consent: title === undefined ? 'Wrote a thought in the Strands pane' : `Replied in the strand "${title}"`,
       })
+      drafts.delete(key)
+      await update($, drawn, n => n + 1)
+      await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
     }
 
     const change = (id: string, to: Partial<Strand>) =>

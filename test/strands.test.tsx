@@ -531,13 +531,15 @@ test('a compaction of the conversation hatches the lanes before it', async ($, o
 
 const WIDTH = 944
 const HUE = 28
-const SPAN = { from: 0, to: 100, summary: 0, width: WIDTH }
+const T = new Date(2026, 11, 6, 9, 0).getTime()
+const MIN = 60_000
+const SPAN = { from: T, to: T + 100 * MIN, summary: 0, width: WIDTH }
 
 test('a card cuts a long title, escapes it, and sizes the events by who made them', () => {
   const events = [
-    { at: 0, by: 'agent', text: '' },
-    { at: 50, by: 'person', text: '' },
-    { at: 80, by: 'agent', text: '' },
+    { at: T + 0 * MIN, by: 'agent', text: '' },
+    { at: T + 50 * MIN, by: 'person', text: '' },
+    { at: T + 80 * MIN, by: 'agent', text: '' },
   ] as const
   const long = card({ ...STRAND, title: 'Fish & chips <for> a title far too long to fit' }, HUE, [...events], SPAN)
   const done = card({ ...STRAND, isDone: true }, HUE, [...events], SPAN)
@@ -586,9 +588,9 @@ test('an open card draws its note uncut unless the log says it, its log, and roo
   const note = 'word '.repeat(60).trim()
   const long = 'x'.repeat(400)
   const events = [
-    { at: 0, by: 'agent', text: '' },
-    { at: 50, by: 'person', text: 'ship it' },
-    { at: 100, by: 'agent', text: long },
+    { at: T + 0 * MIN, by: 'agent', text: '' },
+    { at: T + 50 * MIN, by: 'person', text: 'ship it' },
+    { at: T + 100 * MIN, by: 'agent', text: long },
   ] as const
   const shut = card({ ...STRAND, note }, HUE, [...events], SPAN)
   const open = card({ ...STRAND, note }, HUE, [...events], SPAN, true)
@@ -607,10 +609,10 @@ test('an open card draws its note uncut unless the log says it, its log, and roo
   expect(logLines.at(-1)?.endsWith('…')).toBe(true)
   expect([...open.matchAll(/>(ME|YOU)</g)].map(m => m[1])).toEqual(['YOU', 'ME'])
   expect(open).toMatch(new RegExp(`<line class="line" x1="1" y1="${HEAD_H}" x2="${WIDTH - 1}"[^>]*/><clipPath id="inner">`))
-  expect(card(STRAND, HUE, [{ at: 0, by: 'agent', text: '' }], SPAN, true)).toMatch(
+  expect(card(STRAND, HUE, [{ at: T + 0 * MIN, by: 'agent', text: '' }], SPAN, true)).toMatch(
     new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CONTROLS_H + CARD_GAP}"`),
   )
-  expect(card({ ...STRAND, note: 'Approved' }, HUE, [{ at: 0, by: 'agent', text: 'Approved' }], SPAN, true)).not.toMatch(
+  expect(card({ ...STRAND, note: 'Approved' }, HUE, [{ at: T + 0 * MIN, by: 'agent', text: 'Approved' }], SPAN, true)).not.toMatch(
     /class="muted note"/,
   )
 })
@@ -627,14 +629,14 @@ test('an open card marks the times from before the last compaction as approximat
 })
 
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
-  const events = [{ at: 50, by: 'agent', text: '' }] as const
-  const hatched = card(STRAND, HUE, [...events], { ...SPAN, summary: 40 })
+  const events = [{ at: T + 50 * MIN, by: 'agent', text: '' }] as const
+  const hatched = card(STRAND, HUE, [...events], { ...SPAN, summary: T + 40 * MIN })
   const width = (name: string) => Number(hatched.match(new RegExp(`<rect class="${name}"[^>]*width="([\\d.]+)"`))?.[1])
 
   expect(hatched).toMatch(/<pattern id="hatch" width="7" height="7"[^>]*rotate\(45\)"><line class="hatch"[^>]*stroke-width="1" shape-rendering="crispEdges"\/>/)
   expect(width('summary')).toBeGreaterThan(0)
   expect(width('summary')).toBeLessThan(width('soft'))
-  expect(card(STRAND, HUE, [...events], { ...SPAN, from: 50, summary: 40 })).not.toMatch(/class="summary"/)
+  expect(card(STRAND, HUE, [...events], { ...SPAN, from: T + 50 * MIN, summary: T + 40 * MIN })).not.toMatch(/class="summary"/)
   expect(legend(true, WIDTH)).toMatch(/>reaches the agent only as a summary</)
   expect(legend(false, WIDTH)).not.toMatch(/summary/)
   expect(legend(false, WIDTH)).toMatch(/>yours<.*>the agent’s</)
@@ -658,9 +660,9 @@ test('events too close to tell apart are stepped apart, in time order', () => {
   const drawn = card(
     STRAND, HUE,
     [
-      { at: 60, by: 'agent', text: '' },
-      { at: 50, by: 'person', text: '' },
-      { at: 50, by: 'agent', text: '' },
+      { at: T + 60 * MIN, by: 'agent', text: '' },
+      { at: T + 50 * MIN, by: 'person', text: '' },
+      { at: T + 50 * MIN, by: 'agent', text: '' },
     ],
     SPAN,
   )
@@ -671,7 +673,7 @@ test('events too close to tell apart are stepped apart, in time order', () => {
   expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
 })
 
-test('the axis centres a label on each round time from the one at or before the start, none off the picture', () => {
+test('the axis centres a label on each round time from the one at or before the start', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
   expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
@@ -683,8 +685,8 @@ test('the axis centres a label on each round time from the one at or before the 
   expect(labels).toHaveLength(8)
   expect(labels.every(m => m[2] !== undefined)).toBe(true)
   expect(labels[0]?.[3]).toBe('09:00')
-  expect(Number(labels[0]?.[1])).toBeLessThan(271)
-  expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['10:00', '10:01'])
+  expect(Number(labels[0]?.[1])).toBe(281)
+  expect([...axis(at(9, 59) + 50_000, at(10, 1), WIDTH).matchAll(/>(\d\d:\d\d)</g)].map(m => m[1])).toEqual(['09:59', '10:00', '10:01'])
   expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 

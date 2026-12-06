@@ -195,8 +195,26 @@ const statusOf = (strand: Strand): string => {
 
 type Frame = { from: number; to: number; summary: number; width: number }
 
-const xOf = (at: number, { from, to, width }: Frame): number =>
-  TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * (width - PAD_X - TRACK_X - 2 * INSET - ARROW)
+const stepOf = (span: number): number => STEPS.find(one => span / one < MOST_TICKS) ?? STEPS[STEPS.length - 1] ?? 60_000
+
+const roundTo = (at: number, unit: number, round: (n: number) => number): number => {
+  const offset = new Date(at).getTimezoneOffset() * 60_000
+
+  return round((at - offset) / unit) * unit + offset
+}
+
+const domainOf = (from: number, to: number): [number, number] => {
+  const step = stepOf(to - from)
+  const unit = STEPS[Math.max(0, STEPS.indexOf(step) - 1)] ?? step
+
+  return [roundTo(from, unit, Math.floor), roundTo(to, unit, Math.ceil)]
+}
+
+const xOf = (at: number, { from, to, width }: Frame): number => {
+  const [start, end] = domainOf(from, to)
+
+  return TRACK_X + INSET + ((at - start) / Math.max(end - start, 1)) * (width - PAD_X - TRACK_X - 2 * INSET - ARROW)
+}
 
 export const header = (title: string, width: number): string =>
   svg(width, HEADER_H, style(), [
@@ -232,11 +250,10 @@ export const legend = (hasSummary: boolean, width: number): string => {
 }
 
 export const ticksOf = (from: number, to: number): number[] => {
-  const step = STEPS.find(one => (to - from) / one < MOST_TICKS) ?? STEPS[STEPS.length - 1] ?? 60_000
-  const offset = new Date(from).getTimezoneOffset() * 60_000
+  const step = stepOf(to - from)
   const ticks: number[] = []
 
-  for (let at = Math.floor((from - offset) / step) * step + offset; at <= to; at += step) {
+  for (let at = roundTo(from, step, Math.floor); at <= to; at += step) {
     ticks.push(at)
   }
 
@@ -253,11 +270,9 @@ export const axis = (from: number, to: number, width: number): string =>
     AXIS_H,
     style(),
     ticksOf(from, to)
-      .map(at => ({ at, x: xOf(at, { from, to, summary: 0, width }) }))
-      .filter(({ x }) => x >= 0)
       .map(
-        ({ at, x }) =>
-          `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`,
+        at =>
+          `<text class="muted" x="${xOf(at, { from, to, summary: 0, width })}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`,
       ),
   )
 

@@ -899,3 +899,15 @@ test('the open pane is retitled with the waits count, an unopened one never open
 
   expect(titles).toEqual(['Strands · 1 wait', 'Strands · 2 waits', 'Strands · 1 wait', 'Strands'])
 })
+
+test('on a drawn pane each field is given the cells its row leaves beside its buttons', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release', waits: true }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 120 } })
+  await ui.press({ key: 'open:release' })
+  const widths = (await ui.findAll({ type: 'Box' })).map(one => one.props.width)
+
+  expect(widths).toContain(120 - 2 * 2 - (4 + 5) - (7 + 5) - (3 + 5))
+  expect(widths).toContain(120 - (4 + 5))
+  await ui.press({ key: 'open:release' })
+})

@@ -186,7 +186,11 @@ export const liftOf = (strand: Strand): string => {
   return isAgents ? 'lifted by the agent' : ''
 }
 
-const statusOf = (strand: Strand): string => {
+const STATUS_W = { 'waits on you': 74.42, pinned: 40.73, open: 29.92 } as const
+const HANDLE_CHAR_PX = 7.52
+const SUB_GAP = 9.6
+
+const statusOf = (strand: Strand): keyof typeof STATUS_W => {
   if (strand.isWaiting) return 'waits on you'
   if (strand.isPinned) return 'pinned'
 
@@ -321,7 +325,7 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
 const subOf = (strand: Strand): string[] => {
   const handle = strand.handle ?? ''
   const label = handle === '' ? 'no handle' : cut(handle, HANDLE_CHARS)
-  const size = [...label].length * 7.3 + 12.8
+  const size = [...label].length * HANDLE_CHAR_PX + 12.8
   const status = statusOf(strand)
   let x = PAD_X
   const parts = [
@@ -331,9 +335,11 @@ const subOf = (strand: Strand): string[] => {
     `<text class="${handle === '' ? 'muted' : 'fg'} mono handle" x="${x + 6.4}" y="55.2" font-size="12.16">${escape(label)}</text>`,
   ]
 
-  x += size + 9.6
-  parts.push(`<text class="muted status" x="${x}" y="55.5" font-size="12.8">${status}</text>`)
-  x += [...status].length * 6.6 + 9.6
+  x += size + SUB_GAP
+  parts.push(
+    `<text class="muted status" x="${x}" y="55.5" font-size="12.8" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
+  )
+  x += STATUS_W[status] + SUB_GAP
   ;[6, 10, 14].forEach((height, at) => {
     parts.push(
       `<rect class="${at < strand.pull ? 'c' : 'off'} bar" x="${x + at * 6}" y="${58.2 - height}" width="4" height="${height}" rx="1"/>`,

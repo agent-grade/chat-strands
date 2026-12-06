@@ -639,6 +639,27 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
   expect(waiting).not.toMatch(/class="c ring/)
 })
 
+test('the pull bars sit the same gap after every status word, as the badge sits before it', () => {
+  const gaps = [
+    { ...STRAND },
+    { ...STRAND, isWaiting: false, isPinned: true },
+    { ...STRAND, isWaiting: false, handle: 'PR 218' },
+  ].map(strand => {
+    const drawn = card(strand, HUE, [], SPAN)
+    const [, x, length] = drawn.match(/class="muted status" x="([\d.]+)"[^>]*textLength="([\d.]+)" lengthAdjust="spacing"/) ?? []
+    const bar = drawn.match(/<rect class="(?:c|off) bar" x="([\d.]+)"/)?.[1]
+    const [, badgeX, badgeW] = drawn.match(/<rect class="(?:dash|ct)" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/) ?? []
+
+    return [
+      Math.round((Number(bar) - Number(x) - Number(length)) * 10),
+      Math.round((Number(x) - Number(badgeX) - Number(badgeW)) * 10),
+    ]
+  })
+
+  expect(gaps.map(([after]) => after)).toEqual([96, 96, 96])
+  expect(gaps.map(([, before]) => before)).toEqual([101, 101, 96])
+})
+
 test('an open card draws its note uncut unless the log says it, its log, and room for its controls', () => {
   const note = 'word '.repeat(60).trim()
   const long = 'x'.repeat(400)

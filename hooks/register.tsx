@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { axis, card, clockOf, cut, dayOf, header, legend, liftOf, logOf } from './draw'
+import { MIN_WIDTH, axis, card, clockOf, cut, header, legend, liftOf, logOf } from './draw'
 
 const PANE = 'strands'
 const TOOL = 'mcp__strands__update'
@@ -67,6 +67,7 @@ const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
 const GUTTER = 2
 const INDENT = GUTTER + 1
+const CELL_PX = 8
 const BARS = '▂▄▆'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
@@ -339,9 +340,9 @@ export const register: Register = on => {
     const shown = open.some(one => one.id === openedId) ? openedId : ''
     const closedCount = strands.length - open.length
     const from = Math.min(...open.map(startOf), now)
-    const span = { from, to: now, summary }
+    const width = Math.max(MIN_WIDTH, (e.props.bodyColumns - INDENT) * CELL_PX)
+    const frame = { from, to: now, summary, width }
     const count = open.length === 0 ? 'No strands yet.' : countOf(open)
-    const eyebrow = open.length === 0 ? dayOf(now) : `${dayOf(now)} · ${clockOf(from)} to ${clockOf(now)}`
 
     const send = async (key: string, title: string | undefined, value: string) => {
       const text = value.trim()
@@ -407,7 +408,7 @@ export const register: Register = on => {
         <Box gap={1}>
           {toggler}
           {picture(
-            card(strand, eventsOf(marks, strand.id), span, isOpen),
+            card(strand, eventsOf(marks, strand.id), frame, isOpen),
             altOf(strand, eventsOf(marks, strand.id), isOpen),
           )}
         </Box>
@@ -479,7 +480,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
         <Box paddingLeft={INDENT}>
-          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(eyebrow, count), `${eyebrow}. ${count}`)}
+          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width), count)}
         </Box>
         {open.length > 0 && (
           <Box gap={1} paddingLeft={INDENT} alignItems="center">
@@ -495,12 +496,12 @@ export const register: Register = on => {
           </Box>
         )}
         {Svg !== undefined && open.length > 0 && (
-          <Box paddingLeft={INDENT}>{picture(legend(summary > from), legendAltOf(summary > from))}</Box>
+          <Box paddingLeft={INDENT}>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>
         )}
         {Svg !== undefined && open.length > 0 && (
-          <Box paddingLeft={INDENT}>{picture(axis(from, now), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
+          <Box paddingLeft={INDENT}>{picture(axis(from, now, width), `From ${clockOf(from)} to ${clockOf(now)}`)}</Box>
         )}
-        <Box flexDirection="column" gap={Svg === undefined ? 0 : 1}>
+        <Box flexDirection="column">
           {open.map(strand => (
             <Box flexDirection="column" gap={1}>
               {head(strand)}

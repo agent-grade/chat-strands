@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { HEAD_H, TITLE_CHARS, WIDTH, axis, card, clockOf, cut, header, legend, ticksOf, wrap } from '../hooks/draw'
+import { CARD_GAP, HEAD_H, TITLE_CHARS, axis, card, clockOf, cut, header, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -84,7 +84,7 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
       const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
       expect(alts).toHaveLength(5)
-      expect(alts[0]).toMatch(/^\w+day, \d+ \w+ \d{4} · \d\d:\d\d to \d\d:\d\d\. 1 waits on you · 2 open$/)
+      expect(alts[0]).toBe('1 waits on you · 2 open')
       expect(alts[1]).toMatch(/^Large dots are yours/)
       expect(alts[2]).toMatch(/^From \d\d:\d\d to \d\d:\d\d$/)
       expect(alts[3]).toMatch(/^Release, waits on you, lifted by the agent, pull 3 of 3, 1 event/)
@@ -424,7 +424,8 @@ test('a compaction of the conversation hatches the lanes before it', async ($, o
   await after.unmount()
 })
 
-const SPAN = { from: 0, to: 100, summary: 0 }
+const WIDTH = 944
+const SPAN = { from: 0, to: 100, summary: 0, width: WIDTH }
 
 test('a card cuts a long title, escapes it, and sizes the events by who made them', () => {
   const events = [
@@ -439,12 +440,13 @@ test('a card cuts a long title, escapes it, and sizes the events by who made the
   expect(long.match(/<text class="fg title"[^>]*>([^<]*)<\/text>/)?.[1]).toBe('Fish &amp; chips &lt;for&gt; a ti…')
   expect([...cut('Fish & chips <for> a title far too long to fit', TITLE_CHARS)]).toHaveLength(TITLE_CHARS)
   expect(cut('Short', TITLE_CHARS)).toBe('Short')
-  expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="(\d+)"/g)].map(m => [m[1], m[2]])).toEqual([
-    ['agent', '6'],
-    ['person', '8'],
-    ['agent', '6'],
+  expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
+    ['agent', '6.25', '1.5'],
+    ['person', '8.25', '1.5'],
+    ['agent', '6.25', '1.5'],
   ])
-  expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H}"`))
+  expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CARD_GAP}"`))
+  expect(long).toMatch(new RegExp(`<rect class="card"[^>]*height="${HEAD_H - 1}"`))
   expect(long).not.toMatch(/<svg[^>]* width=/)
   expect(long).toMatch(/\.card\{fill:#ffffff;stroke:#d9dee6\}.*\.c\{fill:hsl\(\d+,58%,44%\)\}.*\.ct\{fill:hsl\(\d+,58%,90%\)\}/)
   expect(long).toMatch(
@@ -470,7 +472,7 @@ test('a card carries a handle badge, a status word and its pull as lit bars in o
   ])
   expect(bars(waiting).map(m => m[1])).toEqual(['c', 'c', 'off'])
   expect(bars(idle).map(m => m[1])).toEqual(['off', 'off', 'off'])
-  expect(bars(waiting).map(m => Number(m[2]) + Number(m[3]))).toEqual([57, 57, 57])
+  expect(bars(waiting).map(m => Number(m[2]) + Number(m[3]))).toEqual([58.2, 58.2, 58.2])
   expect(waiting).not.toMatch(/class="c ring/)
 })
 
@@ -491,8 +493,8 @@ test('an open card draws its note uncut and its log, empty events left out', () 
   expect(shut).not.toMatch(/class="line"/)
   expect(open).toMatch(/class="line"/)
   expect(open).toMatch(/<g clip-path="url\(#inner\)">/)
-  expect(height).toBeGreaterThan(HEAD_H)
-  expect(Number(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1])).toBe(height - 1)
+  expect(height).toBeGreaterThan(HEAD_H + CARD_GAP)
+  expect(Math.round(Number(open.match(/<rect class="card"[^>]*height="([\d.]+)"/)?.[1]) * 100)).toBe(Math.round((height - CARD_GAP - 1) * 100))
   expect(noteLines.join(' ')).toBe(note)
   expect(logLines[0]).toBe('"ship it"')
   expect([...logLines.slice(1).join('')]).toHaveLength(90)
@@ -503,33 +505,58 @@ test('an open card draws its note uncut and its log, empty events left out', () 
 
 test('a lane hatches only the stretch before a compaction, and the legend names the hatch', () => {
   const events = [{ at: 50, by: 'agent', text: '' }] as const
-  const hatched = card(STRAND, [...events], { from: 0, to: 100, summary: 40 })
+  const hatched = card(STRAND, [...events], { ...SPAN, summary: 40 })
   const width = (name: string) => Number(hatched.match(new RegExp(`<rect class="${name}"[^>]*width="([\\d.]+)"`))?.[1])
 
   expect(hatched).toMatch(/<pattern id="hatch"/)
   expect(width('summary')).toBeGreaterThan(0)
   expect(width('summary')).toBeLessThan(width('soft'))
-  expect(card(STRAND, [...events], { from: 50, to: 100, summary: 40 })).not.toMatch(/class="summary"/)
-  expect(legend(true)).toMatch(/>reaches the agent only as a summary</)
-  expect(legend(false)).not.toMatch(/summary/)
-  expect(legend(false)).toMatch(/>yours<.*>the agent’s</)
+  expect(card(STRAND, [...events], { ...SPAN, from: 50, summary: 40 })).not.toMatch(/class="summary"/)
+  expect(legend(true, WIDTH)).toMatch(/>reaches the agent only as a summary</)
+  expect(legend(false, WIDTH)).not.toMatch(/summary/)
+  expect(legend(false, WIDTH)).toMatch(/>yours<.*>the agent’s</)
 })
 
-test('the header draws the eyebrow in capitals over the title', () => {
-  const drawn = header('Sunday, 6 December 2026 · 09:00 to 10:00', '2 open')
+test('the header is one semibold line, and every picture is drawn at the width it is given', () => {
+  const drawn = header('2 open', WIDTH)
+  const lane = (width: number) =>
+    Number(card(STRAND, [], { ...SPAN, width }).match(/<rect class="soft"[^>]*width="([\d.]+)"/)?.[1])
 
-  expect(drawn).toMatch(/letter-spacing="0.96">SUNDAY, 6 DECEMBER 2026 · 09:00 TO 10:00</)
-  expect(drawn).toMatch(/font-weight="600">2 open</)
+  expect([...drawn.matchAll(/<text /g)]).toHaveLength(1)
+  expect(drawn).toMatch(/font-size="20.8" font-weight="600">2 open</)
+  expect(drawn).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} `))
+  expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)
+  expect(axis(0, 1, 600)).toMatch(/viewBox="0 0 600 /)
+  expect(lane(WIDTH) - lane(600)).toBe(WIDTH - 600)
+  expect(card(STRAND, [], { ...SPAN, width: 600 })).toMatch(/class="fg title" x="34" y="31" font-size="16"/)
+})
+
+test('events too close to tell apart are stepped apart, in time order', () => {
+  const drawn = card(
+    STRAND,
+    [
+      { at: 60, by: 'agent', text: '' },
+      { at: 50, by: 'person', text: '' },
+      { at: 50, by: 'agent', text: '' },
+    ],
+    SPAN,
+  )
+  const dots = [...drawn.matchAll(/class="c ring (agent|person)" cx="([\d.]+)"/g)].map(m => [m[1], Number(m[2])] as const)
+
+  expect(dots.map(([by]) => by)).toEqual(['person', 'agent', 'agent'])
+  expect(Math.round(((dots[1]?.[1] ?? 0) - (dots[0]?.[1] ?? 0)) * 100)).toBe(300)
+  expect((dots[2]?.[1] ?? 0) - (dots[1]?.[1] ?? 0)).toBeGreaterThan(3)
 })
 
 test('the axis ticks on round times, and on the ends of a span too short for them', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
 
-  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['10:00', '11:00', '12:00'])
+  expect(ticksOf(at(8, 30), at(22, 36)).map(clockOf)).toEqual(['10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'])
+  expect(ticksOf(at(9, 7), at(12, 40)).map(clockOf)).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'])
   expect(ticksOf(at(9, 0), at(9, 3)).map(clockOf)).toEqual(['09:00', '09:01', '09:02', '09:03'])
   expect(ticksOf(at(9, 0), at(9, 0) + 30_000)).toEqual([at(9, 0) + 30_000])
-  expect([...axis(at(9, 7), at(12, 40)).matchAll(/<text /g)]).toHaveLength(3)
-  expect(axis(0, 1)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
+  expect([...axis(at(9, 7), at(12, 40), WIDTH).matchAll(/<text class="muted" /g)]).toHaveLength(7)
+  expect(axis(0, 1, WIDTH)).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} 19"`))
 })
 
 test('wrap breaks on words, splits a word longer than a line, and caps the lines', () => {

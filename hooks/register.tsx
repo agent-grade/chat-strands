@@ -311,6 +311,8 @@ export const register: Register = on => {
       isDeferred: false,
     })
     await backfill($)
+    const strands = await read($, list)
+    await update($, opened, now => now.filter(id => !strands.some(one => one.id === id && one.isDone)))
 
     return next(e)
   })
@@ -340,6 +342,8 @@ export const register: Register = on => {
       return isMoved ? [{ id: change.id, text: textOf(change, was ?? fresh(change.id)) }] : []
     })
     const strands = await update($, list, now => merge(now, changes))
+    const closing = changes.filter(change => change.isDone === true).map(change => change.id)
+    await update($, opened, now => now.filter(id => !closing.includes(id)))
     await touch($, moved, 'agent')
     await backfill($)
     await retitle($, pane)
@@ -615,7 +619,17 @@ export const register: Register = on => {
         <Box flexDirection="column">{open.map(Svg === undefined ? row : cardOf)}</Box>
         {gone.length > 0 && (
           <Box key="history-row" paddingLeft={indent}>
-            <Button key="history" plain hover={{ underline: true }} onPress={() => update($, history, now => !now)}>
+            <Button
+              key="history"
+              plain
+              hover={{ underline: true }}
+              onPress={async () => {
+                if (!isHistory) {
+                  await update($, opened, now => now.filter(id => !gone.some(one => one.id === id)))
+                }
+                await update($, history, now => !now)
+              }}
+            >
               <Text dimColor>{gone.length} closed</Text>
               <Text dimColor>{isHistory ? ' ▾' : ' ▸'}</Text>
             </Button>

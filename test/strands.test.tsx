@@ -1012,3 +1012,36 @@ test('Reopen sends what the reply box holds first, and a reopen and close the ag
   expect(sent.map(one => one.text)).toEqual(['[Release] one more thing', 'typed'])
   expect(sent[1]?.context).toEqual([])
 })
+
+test('a closed card shows collapsed in the section, however it was open before it closed', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha' },
+      { id: 'b', title: 'Beta' },
+      { id: 'c', title: 'Gamma' },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'open:a' })
+  await ui.press({ key: 'open:b' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', done: true }] })
+  await ui.press({ key: 'resolve:b' })
+  await ui.press({ key: 'history' })
+
+  expect(await ui.find({ key: 'open:a' })).toBeDefined()
+  expect(await ui.find({ key: 'reopen:a' })).toBeUndefined()
+  expect(await ui.find({ key: 'reopen:b' })).toBeUndefined()
+
+  await ui.press({ key: 'open:a' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'c', note: 'moved' }] })
+  expect(await ui.find({ key: 'reopen:a' })).toBeDefined()
+
+  await ui.press({ key: 'history' })
+  await ui.press({ key: 'history' })
+  expect(await ui.find({ key: 'reopen:a' })).toBeUndefined()
+  await ui.press({ key: 'history' })
+  await ui.unmount()
+})

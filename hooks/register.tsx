@@ -243,6 +243,7 @@ const retitle = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, pane: Shown)
 const ORDERS: { order: Order; label: string }[] = [
   { order: 'pull', label: 'how hard it pulls' },
   { order: 'started', label: 'when it started' },
+  { order: 'moved', label: 'when it last moved' },
 ]
 
 // A close and a reopen the agent has not heard of yet cancel out.
@@ -398,15 +399,16 @@ export const register: Register = on => {
     const summary = await read($, compacted)
     const latest = Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
     const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), latest)
+    const lastOf = (one: Strand) => Math.max(0, ...eventsOf(marks, one.id).map(mark => mark.at))
+    const timeOf = sortBy === 'started' ? startOf : sortBy === 'moved' ? lastOf : () => 0
     const open = strands
       .filter(one => !one.isDone)
       .map((one, at) => ({ one, at }))
       .sort((a, b) =>
-        (sortBy === 'started' ? startOf(b.one) - startOf(a.one) : rank(b.one) - rank(a.one)) || a.at - b.at,
+        timeOf(b.one) - timeOf(a.one) || (sortBy === 'started' ? 0 : rank(b.one) - rank(a.one)) || a.at - b.at,
       )
       .map(({ one }) => one)
     const isHistory = await read($, history)
-    const lastOf = (one: Strand) => Math.max(0, ...eventsOf(marks, one.id).map(mark => mark.at))
     const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
     const cards = [...open, ...(isHistory ? gone : [])]
     const openedIds = await read($, opened)

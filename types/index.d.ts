@@ -15,7 +15,7 @@ export type Touch = {
   text: string
 }
 
-export type Order = 'started' | 'pull'
+export type Order = 'started' | 'moved' | 'pull'
 
 declare module 'claude-code' {
   interface PluginState {

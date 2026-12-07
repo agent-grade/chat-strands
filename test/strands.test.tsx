@@ -200,12 +200,46 @@ test('the order buttons come pull first, sort by pull by default, and newest fir
       .map(one => [one.key, one.props.variant])
 
   expect(await order()).toEqual(['open:hot', 'open:new'])
-  expect(await pressed()).toEqual([['order:pull', 'primary'], ['order:started', 'secondary']])
+  expect(await pressed()).toEqual([
+    ['order:pull', 'primary'],
+    ['order:started', 'secondary'],
+    ['order:moved', 'secondary'],
+  ])
   await ui.press({ key: 'order:started' })
   expect(await order()).toEqual(['open:new', 'open:hot'])
-  expect(await pressed()).toEqual([['order:pull', 'secondary'], ['order:started', 'primary']])
+  expect(await pressed()).toEqual([
+    ['order:pull', 'secondary'],
+    ['order:started', 'primary'],
+    ['order:moved', 'secondary'],
+  ])
   await ui.press({ key: 'order:pull' })
   expect(await order()).toEqual(['open:hot', 'open:new'])
+  await ui.unmount()
+})
+
+test('when it last moved puts the strand that moved last first, and ties go by pull', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'old', title: 'Old', pull: 0 },
+      { id: 'mild', title: 'Mild', pull: 1 },
+      { id: 'hot', title: 'Hot', pull: 3 },
+    ],
+  })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'old', note: 'Picked up again.' }] })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const order = async () =>
+    (await ui.findAll({ type: 'Button' }))
+      .map(one => one.key)
+      .filter(key => key?.startsWith('open:'))
+
+  expect(await order()).toEqual(['open:hot', 'open:mild', 'open:old'])
+  await ui.press({ key: 'order:moved' })
+  expect(await order()).toEqual(['open:old', 'open:hot', 'open:mild'])
   await ui.unmount()
 })
 

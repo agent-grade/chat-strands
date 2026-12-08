@@ -707,9 +707,9 @@ test('a card leaves its title to the pane, and tells who made each event by fill
   expect([...cut('abcdefghijklmnopqrstuvwxyz', 10)]).toHaveLength(10)
   expect(cut('Short', 10)).toBe('Short')
   expect([...long.matchAll(/class="(c ring|hollow) (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
-    ['hollow', 'agent', '8.25', '1.5'],
-    ['c ring', 'person', '10', '2'],
-    ['hollow', 'agent', '8.25', '1.5'],
+    ['hollow', 'agent', '6.25', '1.5'],
+    ['c ring', 'person', '8', '2'],
+    ['hollow', 'agent', '6.25', '1.5'],
   ])
   expect(long).not.toMatch(/class="(?:on-chip|c) count"/)
   expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CARD_GAP}"`))
@@ -899,7 +899,12 @@ test('events whose marks would touch draw as one mark with their count, and no t
   const counts = [...drawn.matchAll(/<text class="(on-chip|c) count"[^>]*>(\d+)</g)].map(m => [m[1], m[2]])
 
   expect(marks.map(mark => mark.kind)).toEqual(['c ring group', 'hollow group', 'hollow agent'])
-  expect(new Set(marks.map(mark => mark.size)).size).toBe(1)
+  expect(new Set(marks.map(mark => mark.size))).toEqual(new Set([7]))
+  expect(drawn.match(/font-size="([\d.]+)"[^>]*>6</)?.[1]).toBe('8')
+
+  const crowd = card(STRAND, HUE, Array.from({ length: 120 }, (_, i) => at(60 + i / 100)), { ...SPAN, to: T + 720 * MIN })
+
+  expect(crowd).toMatch(/font-size="6.5"[^>]*>99\+</)
   expect(counts).toEqual([['on-chip', '6'], ['c', '4']])
   expect(marks.slice(1).every((mark, i) => mark.x - (marks[i]?.x ?? 0) >= mark.reach + (marks[i]?.reach ?? 0))).toBe(true)
 })

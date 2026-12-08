@@ -20,7 +20,7 @@ const MID = 37
 const TRACK_H = 34
 const TRACK_Y = MID - TRACK_H / 2
 const INSET = 20
-const GROUP_R = 9
+const GROUP_R = 7
 const MARK_GAP = 1
 const RING = 2
 const HUES = [28, 45, 210, 350, 180, 265, 305, 95, 150, 330]
@@ -407,7 +407,7 @@ const markOf = (group: Group): string => {
   const label =
     count === 1
       ? ''
-      : `<text class="${group.people > 0 ? 'on-chip' : 'c'} count" x="${x}" y="${MID + 3.2}" font-size="9" font-weight="600" text-anchor="middle">${count > 99 ? '99+' : count}</text>`
+      : `<text class="${group.people > 0 ? 'on-chip' : 'c'} count" x="${x}" y="${MID + (count > 99 ? 2.3 : 2.8)}" font-size="${count > 99 ? 6.5 : 8}" font-weight="600" text-anchor="middle">${count > 99 ? '99+' : count}</text>`
 
   return group.people > 0
     ? `<circle class="c ring ${kind}" cx="${x}" cy="${MID}" r="${GROUP_R + RING / 2}" stroke-width="${RING}"/>${label}`

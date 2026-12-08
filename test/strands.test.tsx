@@ -693,7 +693,7 @@ const T = new Date(2026, 11, 6, 9, 0).getTime()
 const MIN = 60_000
 const SPAN = { from: T, to: T + 100 * MIN, summary: 0, width: WIDTH }
 
-test('a card leaves its title to the pane, and sizes the events by who made them', () => {
+test('a card leaves its title to the pane, and tells who made each event by fill alone, every mark one size', () => {
   const events = [
     { at: T + 0 * MIN, by: 'agent', text: '' },
     { at: T + 50 * MIN, by: 'person', text: '' },
@@ -706,11 +706,12 @@ test('a card leaves its title to the pane, and sizes the events by who made them
   expect(long).not.toMatch(/Fish|class="fg title"/)
   expect([...cut('abcdefghijklmnopqrstuvwxyz', 10)]).toHaveLength(10)
   expect(cut('Short', 10)).toBe('Short')
-  expect([...long.matchAll(/class="c ring (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
-    ['agent', '6', '2'],
-    ['person', '8', '2'],
-    ['agent', '6', '2'],
+  expect([...long.matchAll(/class="(c ring|hollow) (agent|person)"[^>]*r="([\d.]+)" stroke-width="([\d.]+)"/g)].map(m => m.slice(1))).toEqual([
+    ['hollow', 'agent', '8.25', '1.5'],
+    ['c ring', 'person', '10', '2'],
+    ['hollow', 'agent', '8.25', '1.5'],
   ])
+  expect(long).not.toMatch(/class="(?:on-chip|c) count"/)
   expect(long).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} ${HEAD_H + CARD_GAP}"`))
   expect(long).toMatch(new RegExp(`<rect class="card"[^>]*height="${HEAD_H - 1}"`))
   expect(long).not.toMatch(/<svg[^>]* width=/)
@@ -758,7 +759,7 @@ test('the first event sits a fixed 20 units into the lane, the latest 20 short o
       ],
       { ...SPAN, from: T, to: T + span * MIN },
     )
-    const dots = [...drawn.matchAll(/class="c ring agent" cx="([\d.]+)"/g)].map(m => Number(m[1]))
+    const dots = [...drawn.matchAll(/class="hollow agent" cx="([\d.]+)"/g)].map(m => Number(m[1]))
     const lane = drawn.match(/<rect class="soft" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/)
 
     expect(dots[0]).toBe(Number(lane?.[1]) + 20)
@@ -858,6 +859,9 @@ test('a lane hatches only the stretch before a compaction, and the legend names 
   expect(width('summary')).toBeLessThan(width('soft'))
   expect(card(STRAND, HUE, [...events], { ...SPAN, from: T + 50 * MIN, summary: T + 40 * MIN })).not.toMatch(/class="summary"/)
   expect(legend(true, WIDTH)).toMatch(/>reaches the agent only as a summary</)
+  expect(legend(false, WIDTH)).toMatch(
+    /<circle class="muted" cx="6" cy="10" r="6"\/><\/g><text[^>]*>yours<.*<circle class="muted-ring" cx="6" cy="10" r="5.25" stroke-width="1.5"\/><\/g><text[^>]*>the agent’s</,
+  )
   expect(legend(false, WIDTH)).not.toMatch(/summary/)
   expect(legend(false, WIDTH)).toMatch(/>yours<.*>the agent’s</)
 })
@@ -883,12 +887,19 @@ test('events whose marks would touch draw as one mark with their count, and no t
     [at(60), at(61), at(62), at(63), at(64), at(65, 'person'), at(300), at(301), at(302), at(303), at(600)],
     { ...SPAN, to: T + 720 * MIN },
   )
-  const marks = [...drawn.matchAll(/<circle class="(c ring (?:agent|person|group)|hollow group)" cx="([\d.]+)" cy="[\d.]+" r="([\d.]+)" stroke-width="([\d.]+)"/g)]
-    .map(m => ({ kind: m[1], x: Number(m[2]), reach: Number(m[3]) + Number(m[4]) / 2 }))
+  const marks = [...drawn.matchAll(/<circle class="((?:c ring|hollow) (?:agent|person|group))" cx="([\d.]+)" cy="[\d.]+" r="([\d.]+)" stroke-width="([\d.]+)"/g)]
+    .map(m => ({
+      kind: m[1],
+      x: Number(m[2]),
+      reach: Number(m[3]) + Number(m[4]) / 2,
+      // A filled mark's stroke is a halo in the card's colour, so its dot ends inside it.
+      size: m[1]?.startsWith('c ring') ? Number(m[3]) - Number(m[4]) / 2 : Number(m[3]) + Number(m[4]) / 2,
+    }))
     .sort((a, b) => a.x - b.x)
   const counts = [...drawn.matchAll(/<text class="(on-chip|c) count"[^>]*>(\d+)</g)].map(m => [m[1], m[2]])
 
-  expect(marks.map(mark => mark.kind)).toEqual(['c ring group', 'hollow group', 'c ring agent'])
+  expect(marks.map(mark => mark.kind)).toEqual(['c ring group', 'hollow group', 'hollow agent'])
+  expect(new Set(marks.map(mark => mark.size)).size).toBe(1)
   expect(counts).toEqual([['on-chip', '6'], ['c', '4']])
   expect(marks.slice(1).every((mark, i) => mark.x - (marks[i]?.x ?? 0) >= mark.reach + (marks[i]?.reach ?? 0))).toBe(true)
 })

@@ -92,6 +92,7 @@ const rules = (k: Tokens, hue: number, sl = k.sl) =>
     `.card{fill:${k.panel};stroke:${k.line}}`,
     `.fg{fill:${k.fg}}`,
     `.muted{fill:${k.muted}}`,
+    `.muted-ring{fill:none;stroke:${k.muted}}`,
     `.line{stroke:${k.line}}`,
     `.off{fill:${k.line}}`,
     `.soft{fill:${k.soft}}`,
@@ -239,7 +240,7 @@ export const header = (title: string, width: number): string =>
 export const legend = (hasSummary: boolean, width: number): string => {
   const items: [string, string, number][] = [
     ['<circle class="muted" cx="6" cy="10" r="6"/>', 'yours', 12],
-    ['<circle class="muted" cx="4" cy="10" r="4"/>', 'the agent’s', 8],
+    ['<circle class="muted-ring" cx="6" cy="10" r="5.25" stroke-width="1.5"/>', 'the agent’s', 12],
     ...(hasSummary
       ? [
           [
@@ -378,8 +379,8 @@ type Group = { xs: number[]; people: number }
 
 const centreOf = ({ xs }: Group): number => ((xs[0] ?? 0) + (xs[xs.length - 1] ?? 0)) / 2
 
-const reachOf = (group: Group): number =>
-  (group.xs.length > 1 ? GROUP_R : group.people > 0 ? 7 : 5) + RING
+// Every mark is one size, the size a count needs; who made it is told by fill alone.
+const reachOf = (): number => GROUP_R + RING
 
 // Neighbours whose marks would touch merge into one, again until no two touch.
 const groupsOf = (xs: number[], bys: Touch['by'][]): Group[] => {
@@ -388,7 +389,7 @@ const groupsOf = (xs: number[], bys: Touch['by'][]): Group[] => {
   for (let at = 0; at < groups.length - 1; ) {
     const [left, right] = [groups[at], groups[at + 1]]
 
-    if (left !== undefined && right !== undefined && centreOf(right) - centreOf(left) < reachOf(left) + reachOf(right) + MARK_GAP) {
+    if (left !== undefined && right !== undefined && centreOf(right) - centreOf(left) < 2 * reachOf() + MARK_GAP) {
       groups.splice(at, 2, { xs: [...left.xs, ...right.xs], people: left.people + right.people })
       at = Math.max(0, at - 1)
     } else {
@@ -402,18 +403,15 @@ const groupsOf = (xs: number[], bys: Touch['by'][]): Group[] => {
 const markOf = (group: Group): string => {
   const x = Math.round(centreOf(group))
   const count = group.xs.length
-
-  if (count === 1) {
-    const by = group.people > 0 ? 'person' : 'agent'
-
-    return `<circle class="c ring ${by}" cx="${x}" cy="${MID}" r="${(by === 'person' ? 7 : 5) + RING / 2}" stroke-width="${RING}"/>`
-  }
-
-  const label = `<text class="${group.people > 0 ? 'on-chip' : 'c'} count" x="${x}" y="${MID + 3.2}" font-size="9" font-weight="600" text-anchor="middle">${count > 99 ? '99+' : count}</text>`
+  const kind = count > 1 ? 'group' : group.people > 0 ? 'person' : 'agent'
+  const label =
+    count === 1
+      ? ''
+      : `<text class="${group.people > 0 ? 'on-chip' : 'c'} count" x="${x}" y="${MID + 3.2}" font-size="9" font-weight="600" text-anchor="middle">${count > 99 ? '99+' : count}</text>`
 
   return group.people > 0
-    ? `<circle class="c ring group" cx="${x}" cy="${MID}" r="${GROUP_R + RING / 2}" stroke-width="${RING}"/>${label}`
-    : `<circle class="hollow group" cx="${x}" cy="${MID}" r="${GROUP_R - 0.75}" stroke-width="1.5"/>${label}`
+    ? `<circle class="c ring ${kind}" cx="${x}" cy="${MID}" r="${GROUP_R + RING / 2}" stroke-width="${RING}"/>${label}`
+    : `<circle class="hollow ${kind}" cx="${x}" cy="${MID}" r="${GROUP_R - 0.75}" stroke-width="1.5"/>${label}`
 }
 
 const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {

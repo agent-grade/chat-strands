@@ -497,7 +497,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     pane.title = e.props.title
     const elements = $.ui.resolve(e)
-    const { Box, Button, Input, Text } = elements
+    const { Box, Button, Input, Select, Text } = elements
     const Svg = e.surface !== 'terminal' && 'Svg' in elements ? elements.Svg : undefined
     await read($, drawn)
     const strands = await read($, list)
@@ -712,14 +712,15 @@ export const register: Register = on => {
         {open.length > 0 && (
           <Box gap={1} paddingLeft={indent} alignItems="center">
             <Text dimColor>Order by</Text>
-            {ORDERS.map(one => (
-              <Button
-                key={`order:${one.order}`}
-                label={one.label}
-                variant={one.order === sortBy ? 'primary' : 'secondary'}
-                onPress={() => update($, order, () => one.order)}
-              />
-            ))}
+            <Select
+              key="order"
+              options={ORDERS.map(one => ({ value: one.order, label: one.label }))}
+              value={sortBy}
+              onSelect={value => {
+                const picked = ORDERS.find(one => one.order === value)
+                if (picked !== undefined) void update($, order, () => picked.order)
+              }}
+            />
           </Box>
         )}
         {Svg !== undefined && cards.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}

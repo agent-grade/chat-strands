@@ -71,8 +71,7 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
 
     expect(await ui.find({ key: 'open:release' })).toBeDefined()
     expect(await ui.find({ key: 'open:invoice' })).toBeDefined()
-    expect(await ui.find({ key: 'order:started' })).toBeDefined()
-    expect(await ui.find({ key: 'order:pull' })).toBeDefined()
+    expect(await ui.find({ key: 'order' })).toBeDefined()
 
     if (surface === 'terminal') {
       expect(await ui.find({ type: 'Svg' })).toBeUndefined()
@@ -181,7 +180,7 @@ test('a new strand logs its note, or what it opened with, never a change from no
   await ui.unmount()
 })
 
-test('the order buttons come pull first, sort by pull by default, and newest first by start when pressed', async ($, on) => {
+test('the order dropdown lists pull first, sorts by pull by default, and newest first by start when picked', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000 })
 
   await $.tool.call({ tool: TOOL, strands: [{ id: 'hot', title: 'Hot', waits: true }] })
@@ -194,25 +193,19 @@ test('the order buttons come pull first, sort by pull by default, and newest fir
       .map(one => one.key)
       .filter(key => key?.startsWith('open:'))
 
-  const pressed = async () =>
-    (await ui.findAll({ type: 'Button' }))
-      .filter(one => one.key?.startsWith('order:'))
-      .map(one => [one.key, one.props.variant])
+  const picked = async () => (await ui.find({ key: 'order' }))?.props.value
 
   expect(await order()).toEqual(['open:hot', 'open:new'])
-  expect(await pressed()).toEqual([
-    ['order:pull', 'primary'],
-    ['order:started', 'secondary'],
-    ['order:moved', 'secondary'],
+  expect((await ui.find({ key: 'order' }))?.props.options).toEqual([
+    { value: 'pull', label: 'how hard it pulls' },
+    { value: 'started', label: 'when it started' },
+    { value: 'moved', label: 'when it last moved' },
   ])
-  await ui.press({ key: 'order:started' })
+  expect(await picked()).toBe('pull')
+  await ui.select({ key: 'order', value: 'started' })
   expect(await order()).toEqual(['open:new', 'open:hot'])
-  expect(await pressed()).toEqual([
-    ['order:pull', 'secondary'],
-    ['order:started', 'primary'],
-    ['order:moved', 'secondary'],
-  ])
-  await ui.press({ key: 'order:pull' })
+  expect(await picked()).toBe('started')
+  await ui.select({ key: 'order', value: 'pull' })
   expect(await order()).toEqual(['open:hot', 'open:new'])
   await ui.unmount()
 })
@@ -238,7 +231,7 @@ test('when it last moved puts the strand that moved last first, and ties go by p
       .filter(key => key?.startsWith('open:'))
 
   expect(await order()).toEqual(['open:hot', 'open:mild', 'open:old'])
-  await ui.press({ key: 'order:moved' })
+  await ui.select({ key: 'order', value: 'moved' })
   expect(await order()).toEqual(['open:old', 'open:hot', 'open:mild'])
   await ui.unmount()
 })
@@ -964,7 +957,7 @@ test('a strand keeps its hue, by the order it was declared in, when the order fl
       .map(one => [String(one.props.alt).split(',')[0], String(one.props.source).match(/\.c\{fill:hsl\((\d+),/)?.[1]])
 
   expect(await hues()).toEqual([['Beta', String(hueAt(1))], ['Alpha', String(hueAt(0))]])
-  await ui.press({ key: 'order:started' })
+  await ui.select({ key: 'order', value: 'started' })
   expect(await hues()).toEqual([['Alpha', String(hueAt(0))], ['Beta', String(hueAt(1))]])
   await ui.unmount()
 })

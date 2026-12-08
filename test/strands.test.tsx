@@ -468,7 +468,7 @@ test('Resolve closes a strand and the next prompt tells the agent', async ($, on
   mock.clock(on)
   const told: string[] = []
   on('prompt.submit', (_, e) => {
-    told.push(...(e.context ?? []))
+    told.push(...(e.context ?? []).filter(one => one.startsWith('The person')))
 
     return { text: e.text }
   })
@@ -568,7 +568,7 @@ test('a pin reaches the next typed prompt, and a pin undone says nothing', async
   mock.clock(on)
   const told: string[] = []
   on('prompt.submit', (_, e) => {
-    told.push(...(e.context ?? []))
+    told.push(...(e.context ?? []).filter(one => one.startsWith('The person')))
 
     return { text: e.text }
   })
@@ -1023,7 +1023,7 @@ test('Reopen puts a strand back as it was, the next prompt tells the agent, and 
   mock.clock(on)
   const told: string[] = []
   on('prompt.submit', (_, e) => {
-    told.push(...(e.context ?? []))
+    told.push(...(e.context ?? []).filter(one => one.startsWith('The person')))
 
     return { text: e.text }
   })
@@ -1148,9 +1148,9 @@ test('an answer to a strand reply that never called the tool is logged in the st
 
   const { log, who, alt } = await alphaIn($)
 
-  expect(log).toEqual(['set up', 'The dev branch, since 0.2.0.'])
-  expect(who).toEqual(['muted ME', 'muted ME'])
-  expect(alt).toContain('0 by you, The dev branch, since 0.2.0.,')
+  expect(log).toEqual(['set up', 'which branch?', 'The dev branch, since 0.2.0.'])
+  expect(who).toEqual(['muted ME', 'c YOU', 'muted ME'])
+  expect(alt).toContain('1 by you, The dev branch, since 0.2.0.,')
 })
 
 test('a strand reply whose turn moved the strand with the tool adds nothing more', async ($, on) => {
@@ -1162,7 +1162,7 @@ test('a strand reply whose turn moved the strand with the tool adds nothing more
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'dev, from now on' }] })
   await $.turn.complete(answered('The dev branch.'))
 
-  expect((await alphaIn($)).log).toEqual(['set up', 'dev, from now on'])
+  expect((await alphaIn($)).log).toEqual(['set up', 'which branch?', 'dev, from now on'])
 })
 
 test('a prompt outside any strand, or an interrupted strand turn, logs nothing, and nothing carries to the next turn', async ($, on) => {
@@ -1177,14 +1177,14 @@ test('a prompt outside any strand, or an interrupted strand turn, logs nothing, 
   await $.prompt.submit({ text: 'and now?' })
   await $.turn.complete(answered('Still noon.'))
 
-  expect((await alphaIn($)).log).toEqual(['set up'])
+  expect((await alphaIn($)).log).toEqual(['set up', 'which branch?'])
 })
 
 test('a prompt names the open strands that have not moved for 2 hours, each again only 2 hours after', async ($, on) => {
   const clock = mock.clock(on, { now: new Date(2026, 11, 8, 8, 0).getTime() })
   const told: string[][] = []
   on('prompt.submit', (_, e) => {
-    told.push([...(e.context ?? [])])
+    told.push((e.context ?? []).flatMap(one => one.split('\n')).filter(one => one.startsWith('These strands')))
 
     return { text: e.text }
   })
@@ -1213,4 +1213,61 @@ test('a prompt names the open strands that have not moved for 2 hours, each agai
     [line('"Alpha" since 08:00')],
     [],
   ])
+})
+
+test('each prompt gives the agent the open strands by pull, and only when the list changed', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2026, 11, 8, 8, 0).getTime() })
+  const told: string[][] = []
+  on('prompt.submit', (_, e) => {
+    told.push([...(e.context ?? [])])
+
+    return { text: e.text }
+  })
+
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', note: 'set up' },
+      { id: 'b', title: 'PR 218', handle: '#218', note: 'Approved; yours to merge', waits: true, pull: 2 },
+      { id: 'c', title: 'Gone', note: 'set up' },
+    ],
+  })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'c', done: true }] })
+  await $.prompt.submit({ text: 'one' })
+  await $.prompt.submit({ text: 'two' })
+  await clock.advance(5 * 60 * 1000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', pull: 1 }] })
+  await $.prompt.submit({ text: 'three' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', done: true }, { id: 'b', done: true }] })
+  await $.prompt.submit({ text: 'four' })
+  await $.prompt.submit({ text: 'five' })
+
+  const pr = '"PR 218" (#218) · waits on you · pull 2 · Approved; yours to merge · moved 08:00'
+
+  expect(told).toEqual([
+    [`Open strands, by pull:\n${pr}\n"Alpha" · pull 0 · set up · moved 08:00`],
+    [],
+    [`Open strands, by pull:\n${pr}\n"Alpha" · pull 1 · set up · moved 08:05`],
+    ['No strands are open.'],
+    [],
+  ])
+})
+
+test('a strand reply typed in the chat is logged as the person once, as a reply from the pane is', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: '[Alpha] typed here' })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'open:a' })
+  await ui.input({ key: 'reply:a', text: 'sent from the pane' })
+  await ui.press({ key: 'open:a' })
+  await ui.unmount()
+  await $.prompt.submit({ text: 'something else' })
+
+  const { log, who } = await alphaIn($)
+
+  expect(log).toEqual(['set up', 'typed here', 'sent from the pane'])
+  expect(who).toEqual(['muted ME', 'c YOU', 'c YOU'])
 })

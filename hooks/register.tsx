@@ -198,6 +198,17 @@ const merge = (strands: Strand[], changes: Change[]): Strand[] => {
 const rank = (strand: Strand): number =>
   (strand.isWaiting ? 10 : 0) + Math.max(strand.pull, strand.isPinned ? 3 : 0)
 
+const lineOf = (strand: Strand, marks: Record<string, Touch[]>): string =>
+  [
+    `"${strand.title}"${strand.handle === undefined ? '' : ` (${strand.handle})`}`,
+    strand.isWaiting ? 'waits on you' : '',
+    `pull ${strand.pull}`,
+    strand.note,
+    lastAt(marks, strand.id) === 0 ? '' : `moved ${clockOf(lastAt(marks, strand.id))}`,
+  ]
+    .filter(part => part !== '')
+    .join(' · ')
+
 const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'merged'] as const
 
 const themeOf = (id: string) =>
@@ -304,6 +315,8 @@ export const register: Register = on => {
   // The strand the running turn's prompt replied in, and whether a tool call has moved it since.
   const asked: { id?: string; isTouched: boolean } = { isTouched: false }
   const reminded = new Map<string, number>()
+  // The open-strands list the agent was last given, so a quiet stretch adds nothing.
+  const given = { list: '' }
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
 
@@ -380,21 +393,26 @@ export const register: Register = on => {
 
     const told = await doneByPerson($)
     const at = await $.clock.now()
-    const open = (await read($, list)).filter(one => !one.isDone)
-    const marks = await read($, touches)
+    const open = (await read($, list))
+      .filter(one => !one.isDone)
+      .map((one, index) => ({ one, index }))
+      .sort((a, b) => rank(b.one) - rank(a.one) || a.index - b.index)
+      .map(({ one }) => one)
     const title = /^\[([^\]]+)\]/.exec(e.text)?.[1]
     const replied = open.find(one => one.title === title)
+    const isPane = e.origin?.kind === 'plugin' && e.origin.name === 'strands'
 
     if (replied !== undefined) {
       asked.id = replied.id
       asked.isTouched = false
+      const text = e.text.slice(replied.title.length + 2).trim()
+      if (!isPane && text !== '') await touch($, [{ id: replied.id, text }], 'person')
     }
 
+    const marks = await read($, touches)
+
     const stale = open.filter(
-      one =>
-        one !== replied &&
-        at - lastAt(marks, one.id) >= STALE_MS &&
-        at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
+      one => at - lastAt(marks, one.id) >= STALE_MS && at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
     )
     stale.forEach(one => reminded.set(one.id, at))
     const staleLine =
@@ -403,7 +421,16 @@ export const register: Register = on => {
         : `These strands have not moved for 2 hours: ${stale
             .map(one => `"${one.title}" since ${clockOf(lastAt(marks, one.id))}`)
             .join('; ')}. Update or close each with ${TOOL} in this turn.`
-    const context = [told, staleLine].filter((line): line is string => line !== undefined)
+    const listed = open.map(one => lineOf(one, marks)).join('\n')
+    const isChanged = listed !== given.list
+    given.list = listed
+    const block =
+      isChanged || staleLine !== undefined
+        ? [listed === '' ? 'No strands are open.' : `Open strands, by pull:\n${listed}`, staleLine]
+            .filter(part => part !== undefined)
+            .join('\n')
+        : undefined
+    const context = [told, block].filter((line): line is string => line !== undefined)
 
     return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
   })

@@ -983,6 +983,7 @@ test('the tool asks for short titles and notes', async ($, on) => {
 
   expect(told[0]).toMatch(/`title`: a noun phrase of two to four words/)
   expect(told[0]).toMatch(/`note`: one short line, under 60 characters/)
+  expect(told[0]).toMatch(/A task list or todo list shown under the message is not a strand/)
   expect(told[0]?.length).toBeLessThan(4096)
 })
 
@@ -1255,6 +1256,62 @@ test('a prompt names the open strands that have not moved for 2 hours, each agai
     [line('"Alpha" since 08:00')],
     [],
   ])
+})
+
+test('a turn of untracked work is named on the next prompt, once, and a turn that moved a strand or did little is not', async ($, on) => {
+  mock.clock(on)
+  const told: string[][] = []
+  on('prompt.submit', (_, e) => {
+    told.push((e.context ?? []).filter(one => one.startsWith('Your last turn')))
+
+    return { text: e.text }
+  })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: 'ok' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const bash = (times: number) =>
+    Promise.all(Array.from({ length: times }, () => $.tool.call({ tool: 'Bash', command: 'true' })))
+  const line = (calls: number) =>
+    `Your last turn made ${calls} tool calls and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
+
+  await $.prompt.submit({ text: 'untracked' })
+  await bash(4)
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'tracked' })
+  await bash(2)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await bash(3)
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'little' })
+  await bash(2)
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'untracked again' })
+  await bash(3)
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'told' })
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'quiet' })
+
+  expect(told).toEqual([[], [line(4)], [], [], [line(3)], []])
+})
+
+test('a call to the strands tool before the next prompt settles the reminder it owed', async ($, on) => {
+  mock.clock(on)
+  const told: string[][] = []
+  on('prompt.submit', (_, e) => {
+    told.push((e.context ?? []).filter(one => one.startsWith('Your last turn')))
+
+    return { text: e.text }
+  })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: 'ok' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+
+  await $.prompt.submit({ text: 'untracked' })
+  for (let call = 0; call < 3; call += 1) await $.tool.call({ tool: 'Bash', command: 'true' })
+  await $.turn.complete(answered('Done.'))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: 'next' })
+
+  expect(told).toEqual([[], []])
 })
 
 test('each prompt gives the agent the open strands by pull, and only when the list changed', async ($, on) => {

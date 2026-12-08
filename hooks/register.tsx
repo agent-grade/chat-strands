@@ -19,6 +19,7 @@ const DESCRIPTION = [
   'One strand per subject: split it when the subject forks, close it with `done` when it ends.',
   '`waits` is true while it cannot move without the person. `pull` is 0 to 3: how hard the strand pulls on you now.',
   'Strands you leave out are kept as they are.',
+  'A task list or todo list shown under the message is not a strand: work that starts gets a strand as well.',
   'A prompt that opens with `[title]` is the person answering in that strand.',
   'A pinned strand is one the person lifted from their side; the answer lists them.',
 ].join(' ')
@@ -72,6 +73,7 @@ const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
 const STALE_MS = 2 * 60 * 60 * 1000
+const UNTRACKED_CALLS = 3
 const GUTTER = 2
 const INDENT = GUTTER + 1
 const CELL_PX = 8
@@ -321,6 +323,8 @@ export const register: Register = on => {
   const reminded = new Map<string, number>()
   // The open-strands list the agent was last given, so a quiet stretch adds nothing.
   const given = { list: '' }
+  // The main loop's other tool calls this turn, and whether the last turn owes a strand for them.
+  const work = { calls: 0, isTracked: false, owed: 0 }
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
 
@@ -370,6 +374,9 @@ export const register: Register = on => {
       return isMoved ? [{ id: change.id, text: textOf(change, was ?? fresh(change.id)) }] : []
     })
     const strands = await update($, list, now => merge(now, changes))
+    work.calls = 0
+    work.isTracked = true
+    work.owed = 0
     if (changes.some(change => change.id === asked.id)) asked.isTouched = true
     const closing = changes.filter(change => change.isDone === true).map(change => change.id)
     await update($, opened, now => now.filter(id => !closing.includes(id)))
@@ -388,6 +395,12 @@ export const register: Register = on => {
         .filter(Boolean)
         .join(' '),
     }
+  })
+
+  on('tool.call', async ($, e, next) => {
+    if (e.agentId === undefined && e.tool !== TOOL) work.calls += 1
+
+    return next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -431,7 +444,12 @@ export const register: Register = on => {
             .filter(part => part !== undefined)
             .join('\n')
         : undefined
-    const context = [told, block].filter((line): line is string => line !== undefined)
+    const untrackedLine =
+      work.owed === 0
+        ? undefined
+        : `Your last turn made ${work.owed} tool calls and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
+    work.owed = 0
+    const context = [told, block, untrackedLine].filter((line): line is string => line !== undefined)
 
     return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
   })
@@ -439,6 +457,9 @@ export const register: Register = on => {
   // An answer to a strand reply that never called the tool still reaches the strand.
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
+      work.owed = !work.isTracked && work.calls >= UNTRACKED_CALLS ? work.calls : 0
+      work.calls = 0
+      work.isTracked = false
       const { id, isTouched } = asked
       const text = excerptOf(e.answer)
       asked.id = undefined

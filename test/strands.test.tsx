@@ -282,7 +282,7 @@ test('by pull, waits lead, then pins, then pull; equal pull goes by the last mov
   await $.prompt.submit({ text: 'next' })
   const listed = told.find(one => one.startsWith('Open strands'))?.split('\n').slice(1)
 
-  expect(listed?.map(line => /^"(\w+)"/.exec(line)?.[1])).toEqual(['W', 'P', 'D', 'B', 'A', 'C'])
+  expect(listed?.map(line => /^(\w+): "(\w+)"/.exec(line)?.slice(1).join(' '))).toEqual(['w W', 'p P', 'd D', 'b B', 'a A', 'c C'])
 })
 
 test('a strand stored without events gets a lane, and old events read as no text', async ($, on) => {
@@ -984,6 +984,7 @@ test('the tool asks for short titles and notes', async ($, on) => {
   expect(told[0]).toMatch(/`title`: a noun phrase of two to four words/)
   expect(told[0]).toMatch(/`note`: one short line, under 60 characters/)
   expect(told[0]).toMatch(/A task list or todo list shown under the message is not a strand/)
+  expect(told[0]).toMatch(/Send it in the same message as another tool call, never alone/)
   expect(told[0]?.length).toBeLessThan(4096)
 })
 
@@ -1223,7 +1224,7 @@ test('a prompt outside any strand, or an interrupted strand turn, logs nothing, 
   expect((await alphaIn($)).log).toEqual(['set up', 'which branch?'])
 })
 
-test('a prompt names the open strands that have not moved for 2 hours, each again only 2 hours after', async ($, on) => {
+test('a prompt names the pulling open strands that have not moved for 2 hours, each again only 2 hours after, never one at pull 0', async ($, on) => {
   const clock = mock.clock(on, { now: new Date(2026, 11, 8, 8, 0).getTime() })
   const told: string[][] = []
   on('prompt.submit', (_, e) => {
@@ -1234,10 +1235,17 @@ test('a prompt names the open strands that have not moved for 2 hours, each agai
   const line = (names: string) =>
     `These strands have not moved for 2 hours: ${names}. Update or close each with ${TOOL} in this turn.`
 
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }, { id: 'c', title: 'Gone', note: 'set up' }] })
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha', note: 'set up', pull: 1 },
+      { id: 'c', title: 'Gone', note: 'set up', pull: 1 },
+      { id: 'i', title: 'Idle', note: 'set up', pull: 0 },
+    ],
+  })
   await $.tool.call({ tool: TOOL, strands: [{ id: 'c', done: true }] })
   await clock.advance(60 * 60 * 1000)
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Beta', note: 'set up' }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Beta', note: 'set up', pull: 1 }] })
 
   for (let hour = 0; hour < 4; hour += 1) {
     await $.prompt.submit({ text: 'hello' })
@@ -1258,7 +1266,7 @@ test('a prompt names the open strands that have not moved for 2 hours, each agai
   ])
 })
 
-test('a turn of untracked work is named on the next prompt, once, and a turn that moved a strand or did little is not', async ($, on) => {
+test('a turn of untracked edits or subagents is named on the next prompt, once; a turn that moved a strand, only read or ran commands, or made one edit is not', async ($, on) => {
   mock.clock(on)
   const told: string[][] = []
   on('prompt.submit', (_, e) => {
@@ -1266,32 +1274,36 @@ test('a turn of untracked work is named on the next prompt, once, and a turn tha
 
     return { text: e.text }
   })
-  on('tool.call', { tool: 'Bash' }, () => ({ result: 'ok' }))
+  for (const tool of ['Bash', 'Read', 'Edit', 'Write', 'NotebookEdit', 'Agent']) on('tool.call', { tool }, () => ({ result: 'ok' }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  const bash = (times: number) =>
-    Promise.all(Array.from({ length: times }, () => $.tool.call({ tool: 'Bash', command: 'true' })))
+  const run = async (...tools: string[]) => {
+    for (const tool of tools) await $.tool.call({ tool } as Parameters<typeof $.tool.call>[0])
+  }
   const line = (calls: number) =>
-    `Your last turn made ${calls} tool calls and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
+    `Your last turn made ${calls} edits or subagent launches and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
 
   await $.prompt.submit({ text: 'untracked' })
-  await bash(4)
+  await run('Read', 'Edit', 'Write', 'NotebookEdit', 'Agent')
   await $.turn.complete(answered('Done.'))
   await $.prompt.submit({ text: 'tracked' })
-  await bash(2)
+  await run('Edit', 'Edit')
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
-  await bash(3)
+  await run('Edit', 'Agent')
   await $.turn.complete(answered('Done.'))
-  await $.prompt.submit({ text: 'little' })
-  await bash(2)
+  await $.prompt.submit({ text: 'reading' })
+  await run('Read', 'Bash', 'Bash', 'Read', 'Bash')
+  await $.turn.complete(answered('Done.'))
+  await $.prompt.submit({ text: 'one edit' })
+  await run('Read', 'Edit')
   await $.turn.complete(answered('Done.'))
   await $.prompt.submit({ text: 'untracked again' })
-  await bash(3)
+  await run('Edit', 'Edit')
   await $.turn.complete(answered('Done.'))
   await $.prompt.submit({ text: 'told' })
   await $.turn.complete(answered('Done.'))
   await $.prompt.submit({ text: 'quiet' })
 
-  expect(told).toEqual([[], [line(4)], [], [], [line(3)], []])
+  expect(told).toEqual([[], [line(4)], [], [], [], [line(2)], []])
 })
 
 test('a call to the strands tool before the next prompt settles the reminder it owed', async ($, on) => {
@@ -1302,11 +1314,11 @@ test('a call to the strands tool before the next prompt settles the reminder it 
 
     return { text: e.text }
   })
-  on('tool.call', { tool: 'Bash' }, () => ({ result: 'ok' }))
+  on('tool.call', { tool: 'Edit' }, () => ({ result: 'ok' }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
 
   await $.prompt.submit({ text: 'untracked' })
-  for (let call = 0; call < 3; call += 1) await $.tool.call({ tool: 'Bash', command: 'true' })
+  for (let call = 0; call < 2; call += 1) await $.tool.call({ tool: 'Edit', file_path: 'a.md', old_string: 'a', new_string: 'b' })
   await $.turn.complete(answered('Done.'))
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
   await $.prompt.submit({ text: 'next' })
@@ -1314,7 +1326,7 @@ test('a call to the strands tool before the next prompt settles the reminder it 
   expect(told).toEqual([[], []])
 })
 
-test('each prompt gives the agent the open strands by pull, and only when the list changed', async ($, on) => {
+test('each prompt gives the agent the open strands by pull, each with its id, and only when the list changed', async ($, on) => {
   const clock = mock.clock(on, { now: new Date(2026, 11, 8, 8, 0).getTime() })
   const told: string[][] = []
   on('prompt.submit', (_, e) => {
@@ -1341,12 +1353,12 @@ test('each prompt gives the agent the open strands by pull, and only when the li
   await $.prompt.submit({ text: 'four' })
   await $.prompt.submit({ text: 'five' })
 
-  const pr = '"PR 218" (#218) · waits on you · pull 2 · Approved; yours to merge · moved 08:00'
+  const pr = 'b: "PR 218" (#218) · waits on you · pull 2 · Approved; yours to merge · moved 08:00'
 
   expect(told).toEqual([
-    [`Open strands, by pull:\n${pr}\n"Alpha" · pull 0 · set up · moved 08:00`],
+    [`Open strands, by pull:\n${pr}\na: "Alpha" · pull 0 · set up · moved 08:00`],
     [],
-    [`Open strands, by pull:\n${pr}\n"Alpha" · pull 1 · set up · moved 08:05`],
+    [`Open strands, by pull:\n${pr}\na: "Alpha" · pull 1 · set up · moved 08:05`],
     ['No strands are open.'],
     [],
   ])

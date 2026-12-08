@@ -11,6 +11,7 @@ const NEW = 'new'
 const DESCRIPTION = [
   'Keeps the Strands pane beside the chat current: one strand per subject this conversation holds.',
   'Call it when a subject opens, moves, starts or stops waiting on the person, and when it ends.',
+  'Send it in the same message as another tool call, never alone: a lone call costs a full round trip.',
   'Each strand has a stable `id` (a short slug you choose once and reuse), a `title` and a `note`.',
   '`handle`: the short name the subject already goes by, if it has one ("PR 218", "#154"); leave it out otherwise.',
   '`title`: a noun phrase of two to four words naming the subject as a person would say it aloud ("The release checklist", "PR 218"); no verbs, no status.',
@@ -73,7 +74,9 @@ const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
 const STALE_MS = 2 * 60 * 60 * 1000
-const UNTRACKED_CALLS = 3
+// The calls that change something; Bash stays out, since a reading command and a writing one look alike.
+const CHANGING = new Set(['Edit', 'Write', 'NotebookEdit', 'Agent'])
+const UNTRACKED_CALLS = 2
 const GUTTER = 2
 const INDENT = GUTTER + 1
 const CELL_PX = 8
@@ -206,7 +209,7 @@ const byPull =
 
 const lineOf = (strand: Strand, marks: Record<string, Touch[]>): string =>
   [
-    `"${strand.title}"${strand.handle === undefined ? '' : ` (${strand.handle})`}`,
+    `${strand.id}: "${strand.title}"${strand.handle === undefined ? '' : ` (${strand.handle})`}`,
     strand.isWaiting ? 'waits on you' : '',
     `pull ${strand.pull}`,
     strand.note,
@@ -323,7 +326,7 @@ export const register: Register = on => {
   const reminded = new Map<string, number>()
   // The open-strands list the agent was last given, so a quiet stretch adds nothing.
   const given = { list: '' }
-  // The main loop's other tool calls this turn, and whether the last turn owes a strand for them.
+  // The main loop's edits and subagent launches this turn, and whether the last turn owes a strand for them.
   const work = { calls: 0, isTracked: false, owed: 0 }
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
@@ -398,7 +401,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', async ($, e, next) => {
-    if (e.agentId === undefined && e.tool !== TOOL) work.calls += 1
+    if (e.agentId === undefined && CHANGING.has(e.tool)) work.calls += 1
 
     return next(e)
   })
@@ -426,7 +429,7 @@ export const register: Register = on => {
     open.sort(byPull(marks))
 
     const stale = open.filter(
-      one => at - lastAt(marks, one.id) >= STALE_MS && at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
+      one => one.pull > 0 && at - lastAt(marks, one.id) >= STALE_MS && at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
     )
     stale.forEach(one => reminded.set(one.id, at))
     const staleLine =
@@ -447,7 +450,7 @@ export const register: Register = on => {
     const untrackedLine =
       work.owed === 0
         ? undefined
-        : `Your last turn made ${work.owed} tool calls and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
+        : `Your last turn made ${work.owed} edits or subagent launches and moved no strand. Open or update a strand for that work with ${TOOL} in this turn.`
     work.owed = 0
     const context = [told, block, untrackedLine].filter((line): line is string => line !== undefined)
 

@@ -1123,3 +1123,94 @@ test('the new-thought field ends the pane with room under it for its focus ring'
   expect((await ui.findAll({ type: 'Input' })).at(-1)?.props.placeholder).toBe('A new thought, in no strand')
   await ui.unmount()
 })
+
+const answered = (answer: string, reason: 'answer' | 'aborted' = 'answer') =>
+  ({ answer, durationMs: 1, isAborted: reason === 'aborted', turnId: 'turn', reason }) as const
+
+const alphaIn = async ($: Parameters<Parameters<typeof test>[1]>[0]) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'open:a' })
+  const log = await drawnIn(ui, /<text class="fg log"[^>]*>([^<]*)<\/text>/g)
+  const who = await whoIn(ui)
+  const alt = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt)).find(one => one.startsWith('Alpha'))
+  await ui.unmount()
+
+  return { log, who, alt }
+}
+
+test('an answer to a strand reply that never called the tool is logged in the strand as the agent, and becomes its note', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await $.turn.complete(answered('\n**The `dev` branch**, since 0.2.0.\nMore below.'))
+
+  const { log, who, alt } = await alphaIn($)
+
+  expect(log).toEqual(['set up', 'The dev branch, since 0.2.0.'])
+  expect(who).toEqual(['muted ME', 'muted ME'])
+  expect(alt).toContain('0 by you, The dev branch, since 0.2.0.,')
+})
+
+test('a strand reply whose turn moved the strand with the tool adds nothing more', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'dev, from now on' }] })
+  await $.turn.complete(answered('The dev branch.'))
+
+  expect((await alphaIn($)).log).toEqual(['set up', 'dev, from now on'])
+})
+
+test('a prompt outside any strand, or an interrupted strand turn, logs nothing, and nothing carries to the next turn', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: 'what time is it?' })
+  await $.turn.complete(answered('Noon.'))
+  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await $.turn.complete(answered('The dev', 'aborted'))
+  await $.prompt.submit({ text: 'and now?' })
+  await $.turn.complete(answered('Still noon.'))
+
+  expect((await alphaIn($)).log).toEqual(['set up'])
+})
+
+test('a prompt names the open strands that have not moved for 2 hours, each again only 2 hours after', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2026, 11, 8, 8, 0).getTime() })
+  const told: string[][] = []
+  on('prompt.submit', (_, e) => {
+    told.push([...(e.context ?? [])])
+
+    return { text: e.text }
+  })
+  const line = (names: string) =>
+    `These strands have not moved for 2 hours: ${names}. Update or close each with ${TOOL} in this turn.`
+
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }, { id: 'c', title: 'Gone', note: 'set up' }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'c', done: true }] })
+  await clock.advance(60 * 60 * 1000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Beta', note: 'set up' }] })
+
+  for (let hour = 0; hour < 4; hour += 1) {
+    await $.prompt.submit({ text: 'hello' })
+    await clock.advance(30 * 60 * 1000)
+    await $.prompt.submit({ text: 'hello again' })
+    await clock.advance(30 * 60 * 1000)
+  }
+
+  expect(told).toEqual([
+    [],
+    [],
+    [line('"Alpha" since 08:00')],
+    [],
+    [line('"Beta" since 09:00')],
+    [],
+    [line('"Alpha" since 08:00')],
+    [],
+  ])
+})

@@ -71,6 +71,7 @@ const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
 
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
+const STALE_MS = 2 * 60 * 60 * 1000
 const GUTTER = 2
 const INDENT = GUTTER + 1
 const CELL_PX = 8
@@ -87,6 +88,9 @@ type Mark = { id: string; text: string }
 
 const eventsOf = (marks: Record<string, Touch[]>, id: string): Touch[] =>
   (marks[id] ?? []).map(one => ({ ...one, text: one.text ?? '' }))
+
+const lastAt = (marks: Record<string, Touch[]>, id: string): number =>
+  Math.max(0, ...eventsOf(marks, id).map(mark => mark.at))
 
 const touch = async ($: Engine, ids: Mark[], by: Touch['by']) => {
   if (ids.length === 0) {
@@ -161,6 +165,9 @@ const textOf = (change: Change, was: Strand): string => {
 
   return ''
 }
+
+const excerptOf = (answer: string): string =>
+  (answer.split('\n').map(line => line.replace(/\*\*|`/g, '').replace(/^[\s#>*-]+/, '').trim()).find(line => line !== '') ?? '')
 
 const fresh = (id: string): Strand => ({
   id,
@@ -294,6 +301,9 @@ export const register: Register = on => {
   const sent = new Map<string, number>()
   const live = new Set<string>()
   const pane: Shown = {}
+  // The strand the running turn's prompt replied in, and whether a tool call has moved it since.
+  const asked: { id?: string; isTouched: boolean } = { isTouched: false }
+  const reminded = new Map<string, number>()
   const fieldOf = (key: string, base: string) => {
     const count = sent.get(key) ?? 0
 
@@ -343,6 +353,7 @@ export const register: Register = on => {
       return isMoved ? [{ id: change.id, text: textOf(change, was ?? fresh(change.id)) }] : []
     })
     const strands = await update($, list, now => merge(now, changes))
+    if (changes.some(change => change.id === asked.id)) asked.isTouched = true
     const closing = changes.filter(change => change.isDone === true).map(change => change.id)
     await update($, opened, now => now.filter(id => !closing.includes(id)))
     await touch($, moved, 'agent')
@@ -363,11 +374,55 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    const told = await doneByPerson($)
+    if (e.command !== undefined) {
+      return next(e)
+    }
 
-    return told === undefined
-      ? next(e)
-      : next({ ...e, context: [...(e.context ?? []), told] })
+    const told = await doneByPerson($)
+    const at = await $.clock.now()
+    const open = (await read($, list)).filter(one => !one.isDone)
+    const marks = await read($, touches)
+    const title = /^\[([^\]]+)\]/.exec(e.text)?.[1]
+    const replied = open.find(one => one.title === title)
+
+    if (replied !== undefined) {
+      asked.id = replied.id
+      asked.isTouched = false
+    }
+
+    const stale = open.filter(
+      one =>
+        one !== replied &&
+        at - lastAt(marks, one.id) >= STALE_MS &&
+        at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
+    )
+    stale.forEach(one => reminded.set(one.id, at))
+    const staleLine =
+      stale.length === 0
+        ? undefined
+        : `These strands have not moved for 2 hours: ${stale
+            .map(one => `"${one.title}" since ${clockOf(lastAt(marks, one.id))}`)
+            .join('; ')}. Update or close each with ${TOOL} in this turn.`
+    const context = [told, staleLine].filter((line): line is string => line !== undefined)
+
+    return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
+  })
+
+  // An answer to a strand reply that never called the tool still reaches the strand.
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      const { id, isTouched } = asked
+      const text = excerptOf(e.answer)
+      asked.id = undefined
+      asked.isTouched = false
+
+      if (id !== undefined && !isTouched && e.reason === 'answer' && text !== '') {
+        await touch($, [{ id, text }], 'agent')
+        await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(text, TEXT_CHARS) } : one)))
+      }
+    }
+
+    return next(e)
   })
 
   on('session.compact', async ($, e, next) => {
@@ -399,7 +454,7 @@ export const register: Register = on => {
     const summary = await read($, compacted)
     const latest = Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
     const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), latest)
-    const lastOf = (one: Strand) => Math.max(0, ...eventsOf(marks, one.id).map(mark => mark.at))
+    const lastOf = (one: Strand) => lastAt(marks, one.id)
     const timeOf = sortBy === 'started' ? startOf : sortBy === 'moved' ? lastOf : () => 0
     const open = strands
       .filter(one => !one.isDone)

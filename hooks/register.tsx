@@ -195,8 +195,12 @@ const merge = (strands: Strand[], changes: Change[]): Strand[] => {
   return next
 }
 
-const rank = (strand: Strand): number =>
-  (strand.isWaiting ? 10 : 0) + Math.max(strand.pull, strand.isPinned ? 3 : 0)
+const rank = (strand: Strand): number => (strand.isWaiting ? 100 : 0) + (strand.isPinned ? 10 : 0) + strand.pull
+
+const byPull =
+  (marks: Record<string, Touch[]>) =>
+  (a: Strand, b: Strand): number =>
+    rank(b) - rank(a) || lastAt(marks, b.id) - lastAt(marks, a.id)
 
 const lineOf = (strand: Strand, marks: Record<string, Touch[]>): string =>
   [
@@ -393,11 +397,7 @@ export const register: Register = on => {
 
     const told = await doneByPerson($)
     const at = await $.clock.now()
-    const open = (await read($, list))
-      .filter(one => !one.isDone)
-      .map((one, index) => ({ one, index }))
-      .sort((a, b) => rank(b.one) - rank(a.one) || a.index - b.index)
-      .map(({ one }) => one)
+    const open = (await read($, list)).filter(one => !one.isDone)
     const title = /^\[([^\]]+)\]/.exec(e.text)?.[1]
     const replied = open.find(one => one.title === title)
     const isPane = e.origin?.kind === 'plugin' && e.origin.name === 'strands'
@@ -410,6 +410,7 @@ export const register: Register = on => {
     }
 
     const marks = await read($, touches)
+    open.sort(byPull(marks))
 
     const stale = open.filter(
       one => at - lastAt(marks, one.id) >= STALE_MS && at - (reminded.get(one.id) ?? -STALE_MS) >= STALE_MS,
@@ -482,14 +483,15 @@ export const register: Register = on => {
     const latest = Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
     const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), latest)
     const lastOf = (one: Strand) => lastAt(marks, one.id)
-    const timeOf = sortBy === 'started' ? startOf : sortBy === 'moved' ? lastOf : () => 0
     const open = strands
       .filter(one => !one.isDone)
-      .map((one, at) => ({ one, at }))
-      .sort((a, b) =>
-        timeOf(b.one) - timeOf(a.one) || (sortBy === 'started' ? 0 : rank(b.one) - rank(a.one)) || a.at - b.at,
+      .sort(
+        sortBy === 'started'
+          ? (a, b) => startOf(b) - startOf(a)
+          : sortBy === 'moved'
+            ? (a, b) => lastOf(b) - lastOf(a) || rank(b) - rank(a)
+            : byPull(marks),
       )
-      .map(({ one }) => one)
     const isHistory = await read($, history)
     const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
     const cards = [...open, ...(isHistory ? gone : [])]

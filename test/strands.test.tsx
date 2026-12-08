@@ -243,6 +243,48 @@ test('when it last moved puts the strand that moved last first, and ties go by p
   await ui.unmount()
 })
 
+test('by pull, waits lead, then pins, then pull; equal pull goes by the last move, and the agent gets the same order', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const told: string[] = []
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('prompt.submit', (_, e) => {
+    told.push(...(e.context ?? []))
+
+    return { text: e.text }
+  })
+
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'A', pull: 1 },
+      { id: 'b', title: 'B', pull: 1 },
+      { id: 'c', title: 'C', pull: 1 },
+      { id: 'd', title: 'D', pull: 3 },
+      { id: 'p', title: 'P', pull: 0 },
+      { id: 'w', title: 'W', pull: 0, waits: true },
+    ],
+  })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const order = async () =>
+    (await ui.findAll({ type: 'Button' }))
+      .map(one => one.key)
+      .filter(key => key?.startsWith('open:'))
+
+  await ui.press({ key: 'open:p' })
+  await ui.press({ key: 'pin:p' })
+  await ui.press({ key: 'open:p' })
+  await clock.advance(60_000)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', note: 'Moved.' }, { id: 'd', note: 'Moved.' }] })
+  expect(await order()).toEqual(['open:w', 'open:p', 'open:d', 'open:b', 'open:a', 'open:c'])
+  await ui.unmount()
+
+  await $.prompt.submit({ text: 'next' })
+  const listed = told.find(one => one.startsWith('Open strands'))?.split('\n').slice(1)
+
+  expect(listed?.map(line => /^"(\w+)"/.exec(line)?.[1])).toEqual(['W', 'P', 'D', 'B', 'A', 'C'])
+})
+
 test('a strand stored without events gets a lane, and old events read as no text', async ($, on) => {
   mock.clock(on, { now: 1_000_000 })
   on('command.register', () => ({ value: { command: 'strands' } }))
@@ -270,8 +312,8 @@ test('a strand stored without events gets a lane, and old events read as no text
   const alts = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.alt))
 
   expect(alts.slice(3)).toEqual([
-    expect.stringMatching(/^Old, .*1 event, last \d\d:\d\d, 0 by you$/),
     expect.stringMatching(/^Bare, .*1 event, last \d\d:\d\d, 0 by you$/),
+    expect.stringMatching(/^Old, .*1 event, last \d\d:\d\d, 0 by you$/),
   ])
   await ui.press({ key: 'open:bare' })
   expect(await linesIn(ui, 'desktop')).toContain('from yesterday')

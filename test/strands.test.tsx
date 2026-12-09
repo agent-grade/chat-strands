@@ -526,6 +526,44 @@ test('the pane is drawn from the events, not the clock, so time passing alone re
   await ui.unmount()
 })
 
+test('the header says when the pane last took in a change, a strand update or a compaction, never the clock', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2026, 11, 9, 9, 0).getTime() })
+  const messages = [{ role: 'user', text: 'a summary', toolUses: [] }] as const
+  on('session.compact', (_, e) => ({ messages: e.messages }))
+  const stamps = async () => {
+    const seen: (string | undefined)[] = []
+
+    for (const surface of SURFACES) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+
+      seen.push(
+        surface === 'terminal'
+          ? (await ui.find({ type: 'Text', text: /^updated / }))?.text
+          : (await drawnIn(ui, /<text class="muted updated"[^>]*>([^<]*)<\/text>/g))[0],
+      )
+      await ui.unmount()
+    }
+
+    return [...new Set(seen)]
+  }
+
+  expect(await stamps()).toEqual([undefined])
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
+  await clock.advance(25 * MIN)
+  expect(await stamps()).toEqual(['updated 09:00'])
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', note: 'Tagged.' }] })
+  await clock.advance(5 * MIN)
+  expect(await stamps()).toEqual(['updated 09:25'])
+  await $.session.compact({ trigger: 'auto', messages: [...messages] })
+  await clock.advance(60 * MIN)
+  expect(await stamps()).toEqual(['updated 09:30'])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect(String((await ui.findAll({ type: 'Svg' }))[0]?.props.alt)).toBe('0 wait on you · 1 open · updated 09:30')
+  await ui.unmount()
+})
+
 test('Resolve closes a strand and the next prompt tells the agent', async ($, on) => {
   mock.clock(on)
   const told: string[] = []
@@ -928,6 +966,7 @@ test('the header is one semibold line, and every picture is drawn at the width i
     Number(card(STRAND, HUE, [], { ...SPAN, width }).match(/<rect class="soft"[^>]*width="([\d.]+)"/)?.[1])
 
   expect([...drawn.matchAll(/<text /g)]).toHaveLength(1)
+  expect(header('2 open', WIDTH, T)).toMatch(new RegExp(`<text class="muted updated" x="${WIDTH}" [^>]*text-anchor="end">updated 09:00<`))
   expect(drawn).toMatch(/font-size="20.8" font-weight="600">2 open</)
   expect(drawn).toMatch(new RegExp(`viewBox="0 0 ${WIDTH} `))
   expect(legend(false, 600)).toMatch(/viewBox="0 0 600 /)

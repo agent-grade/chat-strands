@@ -232,9 +232,10 @@ const roundTo = (at: number, unit: number, round: (n: number) => number): number
 const xOf = (at: number, { from, to, width }: Frame): number =>
   TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * spanOf(width)
 
-export const header = (title: string, width: number): string =>
+export const header = (title: string, width: number, updated = 0): string =>
   svg(width, HEADER_H, style(), [
     `<text class="fg" x="0" y="23" font-size="20.8" font-weight="600">${escape(title)}</text>`,
+    ...(updated === 0 ? [] : [`<text class="muted updated" x="${width}" y="23" font-size="12.8" text-anchor="end">updated ${clockOf(updated)}</text>`]),
   ])
 
 export const legend = (hasSummary: boolean, width: number): string => {

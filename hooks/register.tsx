@@ -527,6 +527,9 @@ export const register: Register = on => {
     const width = Math.max(MIN_WIDTH, e.props.bodyColumns * CELL_PX)
     const frame = { from, to: latest, summary, width }
     const count = open.length === 0 ? 'No strands yet.' : countOf(open)
+    // The last change the pane took in, never the clock, so a pane that stopped taking them in shows it.
+    const updated = Math.max(latest, summary)
+    const stamp = updated === 0 ? '' : `updated ${clockOf(updated)}`
 
     const send = async (key: string, title: string | undefined, value: string) => {
       const text = value.trim()
@@ -720,8 +723,9 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
-        <Box paddingLeft={indent}>
-          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width), count)}
+        <Box paddingLeft={indent} gap={2}>
+          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width, updated), [count, stamp].filter(Boolean).join(' · '))}
+          {Svg === undefined && stamp !== '' && <Text dimColor>{stamp}</Text>}
         </Box>
         {open.length > 0 && (
           <Box gap={1} paddingLeft={indent} alignItems="center">

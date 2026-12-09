@@ -358,6 +358,33 @@ test('on a drawn surface the title is the opener; the terminal keeps its glyph',
   }
 })
 
+test('every card, collapsed or not, shows when its strand last moved; on the terminal the time yields before the title', async ($, on) => {
+  const clock = mock.clock(on, { now: new Date(2026, 11, 9, 9, 0).getTime() })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release', waits: true }] })
+  await clock.advance(62 * MIN)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', note: 'Tagged.' }] })
+  await clock.advance(30 * MIN)
+
+  for (const surface of SURFACES.filter(one => one !== 'terminal')) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    expect(await drawnIn(ui, /<text class="muted mono moved"[^>]*>([^<]*)<\/text>/g)).toEqual(['10:02'])
+    await ui.press({ key: 'open:release' })
+    expect(await drawnIn(ui, /<text class="muted mono moved"[^>]*>([^<]*)<\/text>/g)).toEqual(['10:02'])
+    await ui.press({ key: 'open:release' })
+    await ui.unmount()
+  }
+
+  // Gutter 2, dot 1, "Release" 7, "waits on you" 12, bars 3, time 5, and a gap between each: 35 columns.
+  for (const [bodyColumns, shows] of [[35, true], [34, false]] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns } })
+
+    expect(await ui.find({ type: 'Text', text: /^Release$/ })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /^10:02$/ })) !== undefined).toBe(shows)
+    await ui.unmount()
+  }
+})
+
 test('several cards stay open together, each with its own log, controls and draft', async ($, on) => {
   mock.clock(on)
   await $.tool.call({
@@ -787,6 +814,35 @@ test('the pull bars sit the same gap after every status word or chip, as the bad
 
   expect(gaps.map(([after]) => after)).toEqual([96, 96, 96])
   expect(gaps.map(([, before]) => before)).toEqual([101, 101, 96])
+})
+
+test("a card shows when its strand last moved under its lane's right end, whatever its badges, open or not, none if it never moved", () => {
+  const events = [
+    { at: T + 72 * MIN, by: 'agent' as const, text: '' },
+    { at: T, by: 'person' as const, text: '' },
+  ]
+  const moved = (drawn: string) => drawn.match(/<text class="muted mono moved" x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="end">([^<]*)</)
+  const strands = [
+    STRAND,
+    { ...STRAND, handle: 'a long handle here' },
+    { ...STRAND, isWaiting: false, isPinned: true, pull: 3, handle: 'a long handle here' },
+    { ...STRAND, isDone: true },
+  ]
+
+  for (const strand of strands) {
+    for (const isOpen of [false, true]) {
+      const drawn = card(strand, HUE, events, SPAN, isOpen)
+      const [, x, y, time] = moved(drawn) ?? []
+      const [, laneX, laneY, laneW, laneH] = drawn.match(/<rect class="soft" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/) ?? []
+
+      expect(time).toBe('10:12')
+      expect(Number(x)).toBe(Number(laneX) + Number(laneW))
+      expect(Number(y)).toBeGreaterThan(Number(laneY) + Number(laneH))
+      expect(Number(y)).toBeLessThan(HEAD_H)
+    }
+  }
+
+  expect(moved(card(STRAND, HUE, [], SPAN))).toBeNull()
 })
 
 test('an open card draws its note uncut unless the log says it, its log, and room for its controls', () => {

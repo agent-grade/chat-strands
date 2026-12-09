@@ -453,6 +453,13 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
   return parts
 }
 
+// When the strand last moved, under the lane's right end, clear of every badge and of the title.
+const movedOf = (events: Touch[], width: number): string[] => {
+  const last = Math.max(0, ...events.map(one => one.at))
+
+  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="68" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
+}
+
 export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false): string => {
   const body = isOpen ? bodyOf(strand, events, frame) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
@@ -463,6 +470,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${DOT_Y}" r="6"/>`,
     ...subOf(strand),
     ...laneOf(strand, events, frame),
+    ...movedOf(events, frame.width),
     ...body.parts,
   ])
 }

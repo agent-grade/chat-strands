@@ -87,6 +87,7 @@ const TITLE_TOP = (TITLE_MID - TITLE_H / 2) / CELL_H
 const CONTROLS_BOTTOM = (CARD_GAP + CONTROLS_PAD) / CELL_H
 const CONTROLS_SIDE = 2
 const BARS = '▂▄▆'
+const WAITS = 'waits on you'
 
 type Engine = Pick<CoreEngineInterface, 'state' | 'clock'>
 type Mark = { id: string; text: string }
@@ -624,6 +625,14 @@ export const register: Register = on => {
       />,
     ]
 
+    // The row's cells, a gap between each: the time shows only if the whole title still fits beside it.
+    const timeFits = (strand: Strand) => {
+      const cells = [GUTTER, 1, [...strand.title].length, strand.isWaiting && !strand.isDone ? WAITS.length : 0, BARS.length, 5]
+        .filter(n => n > 0)
+
+      return cells.reduce((sum, n) => sum + n + 1, -1) <= e.props.bodyColumns
+    }
+
     const row = (strand: Strand) => (
       <Box flexDirection="column" gap={1}>
         <Box gap={1}>
@@ -636,11 +645,16 @@ export const register: Register = on => {
               {strand.title}
             </Text>
           </Box>
-          {strand.isWaiting && !strand.isDone && <Text color="warning">waits on you</Text>}
+          {strand.isWaiting && !strand.isDone && <Text color="warning">{WAITS}</Text>}
           <Box flexShrink={0}>
             <Text color={strand.isDone ? 'inactive' : themeOf(strand.id)}>{BARS.slice(0, strand.pull)}</Text>
             <Text color="inactive">{BARS.slice(strand.pull)}</Text>
           </Box>
+          {lastOf(strand) > 0 && timeFits(strand) && (
+            <Text dimColor tabular>
+              {clockOf(lastOf(strand))}
+            </Text>
+          )}
         </Box>
         {shown.has(strand.id) && (
           <Box flexDirection="column" gap={1} width="100%" paddingLeft={INDENT}>

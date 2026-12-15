@@ -345,13 +345,14 @@ test("on desktop and mobile the opener and the open card's controls sit over the
   }
 })
 
-test("on desktop the title is laid over the framed picture; on VS Code a translucent-bordered Box holds the title, the frameless picture, then the controls, a waiting strand's too, none set to full width", async ($, on) => {
+test("on desktop the title is laid over the framed picture; on VS Code a translucent-bordered Box holds the title, the frameless picture, then one row of the reply and the strand's actions, a waiting or closed strand's too, none set to full width", async ($, on) => {
   mock.clock(on)
   await $.tool.call({
     tool: TOOL,
     strands: [
       { id: 'a', title: 'Alpha' },
       { id: 'w', title: 'Waits', waits: true },
+      { id: 'd', title: 'Done', done: true },
     ],
   })
 
@@ -365,11 +366,18 @@ test("on desktop the title is laid over the framed picture; on VS Code a translu
 
   const vscode = await $.ui.mount({ ...PANE, surface: 'vscode' })
 
-  for (const id of ['a', 'w']) {
+  await vscode.press({ key: 'history' })
+
+  for (const [id, acts] of [['a', ['resolve', 'pin']], ['w', ['resolve', 'pin']], ['d', ['reopen']]] as const) {
     await vscode.press({ key: `open:${id}` })
     const cardBox = await vscode.find({ key: `card:${id}` })
     const drawn = JSON.stringify(cardBox?.children)
-    const order = [`open:${id}`, '<svg', `reply:${id}`, `resolve:${id}`, `pin:${id}`].map(mark => drawn.indexOf(mark))
+    const controls = [`reply:${id}`, ...acts.map(act => `${act}:${id}`)]
+    const order = [`open:${id}`, '<svg', ...controls].map(mark => drawn.indexOf(mark))
+    const row = JSON.stringify(cardBox?.children.at(-1))
+
+    expect(row).not.toContain('flexDirection')
+    expect(controls.every(mark => row.includes(mark))).toBe(true)
 
     expect(cardBox?.props.flexDirection).toBe('column')
     expect(cardBox?.props.borderStyle).toBe('round')

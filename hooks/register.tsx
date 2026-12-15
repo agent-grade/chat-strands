@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { CoreEngineInterface, Register } from 'claude-code'
+import type { BoxProps, CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
 import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
@@ -709,18 +709,21 @@ export const register: Register = on => {
           <Text dimColor>{isOpen ? ' ▾' : ' ▸'}</Text>
         </Button>
       )
+      const controls = (place: BoxProps) => (
+        <Box {...place} gap={1} alignItems="center">
+          <Box flexGrow={1} flexShrink={1}>
+            {reply(strand)}
+          </Box>
+          {actions(strand)}
+        </Box>
+      )
 
       if (isFlow) {
         return (
           <Box key={`card:${strand.id}`} flexDirection="column" borderStyle="round" borderColor="#80808040">
             <Box paddingX={PAD_X / CELL_PX} paddingTop={0.5}>{title}</Box>
             <Box>{drawing}</Box>
-            {isOpen && (
-              <Box flexDirection="column" gap={1} paddingX={PAD_X / CELL_PX} paddingBottom={0.5}>
-                {reply(strand)}
-                <Box gap={1}>{actions(strand)}</Box>
-              </Box>
-            )}
+            {isOpen && controls({ paddingX: PAD_X / CELL_PX, paddingBottom: 0.5 })}
           </Box>
         )
       }
@@ -731,14 +734,7 @@ export const register: Register = on => {
           <Box position="absolute" top={TITLE_TOP} left={TITLE_X / CELL_PX} width={(META_END - TITLE_X) / CELL_PX}>
             {title}
           </Box>
-          {isOpen && (
-            <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">
-              <Box flexGrow={1} flexShrink={1}>
-                {reply(strand)}
-              </Box>
-              {actions(strand)}
-            </Box>
-          )}
+          {isOpen && controls({ position: 'absolute', bottom: CONTROLS_BOTTOM, left: CONTROLS_SIDE, right: CONTROLS_SIDE })}
         </Box>
       )
     }

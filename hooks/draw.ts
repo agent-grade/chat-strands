@@ -205,7 +205,9 @@ const CHIP_PAD = 6.4
 const MUTED_SL = 12
 const HANDLE_CHAR_PX = 7.52
 const SUB_GAP = 9.6
-const BADGE_MID = 51.2
+const BADGE_Y = 41.7
+const BADGE_H = 19
+const BADGE_MID = BADGE_Y + BADGE_H / 2
 const DOT_ROOM = 12 + SUB_GAP
 const FLOW_SHIFT = `translate(${DOT_ROOM} ${Math.round((MID - BADGE_MID) * 100) / 100})`
 
@@ -354,8 +356,8 @@ const subOf = (strand: Strand, isFlow: boolean): string[] => {
   let x = PAD_X
   const parts = [
     handle === ''
-      ? `<rect class="dash" x="${x + 0.5}" y="42.2" width="${size - 1}" height="18" rx="4" stroke-width="1" stroke-dasharray="3 2"/>`
-      : `<rect class="ct" x="${x}" y="41.7" width="${size}" height="19" rx="4"/>`,
+      ? `<rect class="dash" x="${x + 0.5}" y="${BADGE_Y + 0.5}" width="${size - 1}" height="${BADGE_H - 1}" rx="4" stroke-width="1" stroke-dasharray="3 2"/>`
+      : `<rect class="ct" x="${x}" y="${BADGE_Y}" width="${size}" height="${BADGE_H}" rx="4"/>`,
     `<text class="${handle === '' ? 'muted' : 'fg'} mono handle" x="${x + 6.4}" y="55.2" font-size="12.16">${escape(label)}</text>`,
   ]
 
@@ -363,7 +365,7 @@ const subOf = (strand: Strand, isFlow: boolean): string[] => {
 
   if (status === 'waits on you') {
     parts.push(
-      `<rect class="chip" x="${x}" y="41.7" width="${STATUS_W[status] + 2 * CHIP_PAD}" height="19" rx="9.5"/>`,
+      `<rect class="chip" x="${x}" y="${BADGE_Y}" width="${STATUS_W[status] + 2 * CHIP_PAD}" height="${BADGE_H}" rx="${BADGE_H / 2}"/>`,
       `<text class="on-chip status" x="${x + CHIP_PAD}" y="55.5" font-size="12.8" textLength="${STATUS_W[status]}" lengthAdjust="spacing">${status}</text>`,
     )
     x += 2 * CHIP_PAD
@@ -471,7 +473,7 @@ const movedOf = (events: Touch[], width: number): string[] => {
   return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="68" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
 }
 
-// `isFlow`: the title and an open card's controls stand outside the picture, so it keeps no room for them.
+// In the flow layout the pane draws the title and an open card's controls outside the picture.
 export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false, isFlow = false): string => {
   const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H) : { parts: [], height: 0 }
   const height = HEAD_H + body.height

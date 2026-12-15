@@ -840,19 +840,21 @@ test('a card carries a handle badge, a status word (one-colour chip while it wai
 
 test('in the flow layout the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
   const flow = card({ ...STRAND, handle: 'x'.repeat(20), pull: 3 }, HUE, [], SPAN, false, true)
-  const lastBar = Math.max(...[...flow.matchAll(/class="(?:c|off) bar" x="([\d.]+)"/g)].map(m => Number(m[1])))
+  const bars = [...flow.matchAll(/class="(?:c|off) bar" x="([\d.]+)"/g)].map(m => Number(m[1]))
+  const lastBar = Math.max(...bars)
   const heightOf = (drawn: string) => Number(drawn.match(/viewBox="0 0 \d+ ([\d.]+)"/)?.[1])
   const logged = [{ at: T, by: 'agent', text: 'started' }] as const
   const bare = card(STRAND, HUE, [{ ...logged[0], text: '' }], SPAN, true, true)
 
   expect(flow).toMatch(/class="c dot" cx="21" cy="37" r="6"/)
   expect(flow).toMatch(/<g transform="translate\(21.6 -14.2\)">/)
+  expect(bars).toHaveLength(3)
   expect(21.6 + lastBar + 4).toBeLessThanOrEqual(META_END)
   expect(flow).toMatch(/>x{10}…</)
   expect(heightOf(bare)).toBe(HEAD_H + CARD_GAP)
   expect(bare).not.toMatch(/class="line"/)
-  expect((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(card(STRAND, HUE, [...logged], SPAN, true, true))).toFixed(2)).toBe(
-    CONTROLS_H.toFixed(2),
+  expect(Math.round((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(card(STRAND, HUE, [...logged], SPAN, true, true))) * 100)).toBe(
+    CONTROLS_H * 100,
   )
 })
 

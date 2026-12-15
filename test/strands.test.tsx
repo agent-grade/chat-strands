@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { CARD_GAP, CONTROLS_H, HEAD_H, META_END, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
+import { CARD_GAP, CONTROLS_H, FLOW_TOP, HEAD_H, META_END, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
 
 const PANE = {
   plugin: 'strands',
@@ -345,30 +345,41 @@ test("on desktop and mobile the opener and the open card's controls sit over the
   }
 })
 
-test('on desktop the title is laid over the framed picture; on VS Code a bordered Box holds the title, the frameless picture, then the controls', async ($, on) => {
+test("on desktop the title is laid over the framed picture; on VS Code a bordered Box holds the title, the frameless picture, then the controls, a waiting strand's too, none set to full width", async ($, on) => {
   mock.clock(on)
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha' }] })
+  await $.tool.call({
+    tool: TOOL,
+    strands: [
+      { id: 'a', title: 'Alpha' },
+      { id: 'w', title: 'Waits', waits: true },
+    ],
+  })
 
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const overlay = (await desktop.findAll({ type: 'Box' })).find(one => one.props.position === 'absolute')
+  const overlays = (await desktop.findAll({ type: 'Box' })).filter(one => one.props.position === 'absolute')
 
-  expect(JSON.stringify(overlay?.children)).toContain('open:a')
+  expect(overlays.some(one => JSON.stringify(one.children).includes('open:a'))).toBe(true)
   expect((await desktop.find({ key: 'card:a' }))?.props.borderStyle).toBeUndefined()
-  expect(await drawnIn(desktop, /<rect class="(card)"/g)).toHaveLength(1)
+  expect(await drawnIn(desktop, /<rect class="(card)"/g)).toHaveLength(2)
   await desktop.unmount()
 
   const vscode = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  await vscode.press({ key: 'open:a' })
-  const cardBox = await vscode.find({ key: 'card:a' })
-  const drawn = JSON.stringify(cardBox?.children)
-  const order = ['open:a', '<svg', 'reply:a', 'resolve:a', 'pin:a'].map(mark => drawn.indexOf(mark))
 
-  expect(cardBox?.props.flexDirection).toBe('column')
-  expect(cardBox?.props.borderStyle).toBe('round')
-  expect(cardBox?.props.borderColor).toBe('subtle')
+  for (const id of ['a', 'w']) {
+    await vscode.press({ key: `open:${id}` })
+    const cardBox = await vscode.find({ key: `card:${id}` })
+    const drawn = JSON.stringify(cardBox?.children)
+    const order = [`open:${id}`, '<svg', `reply:${id}`, `resolve:${id}`, `pin:${id}`].map(mark => drawn.indexOf(mark))
+
+    expect(cardBox?.props.flexDirection).toBe('column')
+    expect(cardBox?.props.borderStyle).toBe('round')
+    expect(cardBox?.props.borderColor).toBe('subtle')
+    expect(order.every(at => at >= 0)).toBe(true)
+    expect([...order].sort((x, y) => x - y)).toEqual(order)
+    expect(drawn).not.toContain('"width":"100%"')
+  }
+  expect(await drawnIn(vscode, /class="on-chip status"[^>]*>([^<]*)</g)).toEqual(['waits on you'])
   expect(await drawnIn(vscode, /<rect class="(card)"/g)).toEqual([])
-  expect(order.every(at => at >= 0)).toBe(true)
-  expect([...order].sort((x, y) => x - y)).toEqual(order)
   await vscode.unmount()
 })
 
@@ -843,13 +854,14 @@ test('a card carries a handle badge, a status word (one-colour chip while it wai
   expect([idle, pinned].filter(one => one.includes('class="chip"'))).toEqual([])
 })
 
-test('in the flow layout the picture has no frame, the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
+test('in the flow layout the picture has no frame and keeps above the lane only the margin under the time, the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
   const flow = card({ ...STRAND, handle: 'x'.repeat(20), pull: 3 }, HUE, [], SPAN, false, true)
   const bars = [...flow.matchAll(/class="(?:c|off) bar" x="([\d.]+)"/g)].map(m => Number(m[1]))
   const lastBar = Math.max(...bars)
-  const heightOf = (drawn: string) => Number(drawn.match(/viewBox="0 0 \d+ ([\d.]+)"/)?.[1])
+  const heightOf = (drawn: string) => Number(drawn.match(/viewBox="0 [\d.]+ \d+ ([\d.]+)"/)?.[1])
   const logged = [{ at: T, by: 'agent', text: 'started' }] as const
   const bare = card(STRAND, HUE, [{ ...logged[0], text: '' }], SPAN, true, true)
+  const told = card(STRAND, HUE, [...logged], SPAN, true, true)
 
   expect(flow).not.toMatch(/class="card"/)
   expect(flow).toMatch(/class="c dot" cx="21" cy="37" r="6"/)
@@ -857,10 +869,14 @@ test('in the flow layout the picture has no frame, the dot leads the badge line 
   expect(bars).toHaveLength(3)
   expect(21.6 + lastBar + 4).toBeLessThanOrEqual(META_END)
   expect(flow).toMatch(/>x{10}…</)
-  expect(heightOf(bare)).toBe(HEAD_H)
+  expect(bare).toMatch(new RegExp(`viewBox="0 ${FLOW_TOP} ${WIDTH} ${HEAD_H - FLOW_TOP}"`))
+  expect(Number(bare.match(/<rect class="soft" x="[\d.]+" y="([\d.]+)"/)?.[1]) - FLOW_TOP).toBe(
+    HEAD_H - Number(bare.match(/class="muted mono moved"[^>]*y="([\d.]+)"/)?.[1]),
+  )
   expect(bare).not.toMatch(/class="line"/)
-  expect(Math.round((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(card(STRAND, HUE, [...logged], SPAN, true, true))) * 100)).toBe(
-    (CONTROLS_H + CARD_GAP) * 100,
+  expect(Number(told.match(/<clipPath id="inner"><rect [^>]*height="([\d.]+)"/)?.[1])).toBe(FLOW_TOP + heightOf(told))
+  expect(Math.round((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(told)) * 100)).toBe(
+    (CONTROLS_H + CARD_GAP + FLOW_TOP) * 100,
   )
 })
 

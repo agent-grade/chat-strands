@@ -119,8 +119,8 @@ const HATCH =
   '<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
   '<line class="hatch" x1="0.5" y1="0" x2="0.5" y2="7" stroke-width="1" shape-rendering="crispEdges"/></pattern>'
 
-const svg = (width: number, height: number, css: string, parts: string[]) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><style>${css}</style>${parts.join('')}</svg>`
+const svg = (width: number, height: number, css: string, parts: string[], top = 0) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${top} ${width} ${height}"><style>${css}</style>${parts.join('')}</svg>`
 
 export const hueAt = (place: number): number => HUES[place % HUES.length] ?? 0
 
@@ -210,6 +210,8 @@ const BADGE_H = 19
 const BADGE_MID = BADGE_Y + BADGE_H / 2
 const DOT_ROOM = 12 + SUB_GAP
 const FLOW_SHIFT = `translate(${DOT_ROOM} ${Math.round((MID - BADGE_MID) * 100) / 100})`
+const MOVED_Y = 68
+export const FLOW_TOP = TRACK_Y - (HEAD_H - MOVED_Y)
 
 const statusOf = (strand: Strand): keyof typeof STATUS_W => {
   if (strand.isDone) return 'closed'
@@ -341,7 +343,7 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, cont
         ? []
         : [
             `<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`,
-            `<clipPath id="inner"><rect width="${width - PAD_X}" height="100%"/></clipPath>`,
+            `<clipPath id="inner"><rect width="${width - PAD_X}" height="${content}"/></clipPath>`,
             `<g clip-path="url(#inner)">${parts.join('')}</g>`,
           ],
     height,
@@ -470,7 +472,7 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
 const movedOf = (events: Touch[], width: number): string[] => {
   const last = Math.max(0, ...events.map(one => one.at))
 
-  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="68" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
+  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="${MOVED_Y}" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
 }
 
 // In the flow layout the pane draws the frame, the title and an open card's controls around the picture.
@@ -478,7 +480,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
   const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
-  return svg(frame.width, isFlow ? height : height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
+  return svg(frame.width, isFlow ? height - FLOW_TOP : height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
     ...(isFlow ? [] : [`<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`]),
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${isFlow ? MID : DOT_Y}" r="6"/>`,
@@ -486,5 +488,5 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
     ...laneOf(strand, events, frame),
     ...movedOf(events, frame.width),
     ...body.parts,
-  ])
+  ], isFlow ? FLOW_TOP : 0)
 }

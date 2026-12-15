@@ -26,6 +26,12 @@ sits.
 - **Pin** lifts a strand from the person's side. The pane says who
   lifted each one.
 
+## Where it draws
+
+The terminal, the desktop app and the VS Code extension. VS Code draws
+nothing over a strand's row, so there its title stands above the row and
+an open strand's reply and actions below it.
+
 ## Install
 
 At the prompt of a terminal session:

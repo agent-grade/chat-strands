@@ -694,20 +694,42 @@ export const register: Register = on => {
 
     const cardOf = (strand: Strand) => {
       const isOpen = shown.has(strand.id)
+      const drawing = picture(
+        card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
+        altOf(strand, eventsOf(marks, strand.id), isOpen),
+      )
+      const title = (
+        <Button key={`open:${strand.id}`} plain hover={{ underline: true }} onPress={() => toggle(strand.id)}>
+          <Text size="heading" weight="semibold" dimColor={strand.isDone} wrap="truncate-end">
+            {strand.title}
+          </Text>
+          <Text dimColor>{isOpen ? ' ▾' : ' ▸'}</Text>
+        </Button>
+      )
+
+      // VS Code draws a `position: "absolute"` Box in the flow, so there the title and controls go above and below the picture.
+      if (e.surface === 'vscode') {
+        return (
+          <Box key={`card:${strand.id}`} flexDirection="column">
+            <Box>{title}</Box>
+            <Box>{drawing}</Box>
+            {isOpen && (
+              <Box flexDirection="column" gap={1} width="100%" paddingBottom="sm">
+                <Box flexDirection="column" width="100%">
+                  {reply(strand)}
+                </Box>
+                <Box gap={1}>{actions(strand)}</Box>
+              </Box>
+            )}
+          </Box>
+        )
+      }
 
       return (
         <Box key={`card:${strand.id}`}>
-          {picture(
-            card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
-            altOf(strand, eventsOf(marks, strand.id), isOpen),
-          )}
+          {drawing}
           <Box position="absolute" top={TITLE_TOP} left={TITLE_X / CELL_PX} width={(META_END - TITLE_X) / CELL_PX}>
-            <Button key={`open:${strand.id}`} plain hover={{ underline: true }} onPress={() => toggle(strand.id)}>
-              <Text size="heading" weight="semibold" dimColor={strand.isDone} wrap="truncate-end">
-                {strand.title}
-              </Text>
-              <Text dimColor>{isOpen ? ' ▾' : ' ▸'}</Text>
-            </Button>
+            {title}
           </Box>
           {isOpen && (
             <Box position="absolute" bottom={CONTROLS_BOTTOM} left={CONTROLS_SIDE} right={CONTROLS_SIDE} gap={1} alignItems="center">

@@ -316,7 +316,7 @@ test('a strand stored without events gets a lane, and old events read as no text
   await ui.unmount()
 })
 
-test("on a drawn surface the opener and the open card's controls sit over the card, not beside it", async ($, on) => {
+test("on desktop and mobile the opener and the open card's controls sit over the card; VS Code places none", async ($, on) => {
   mock.clock(on)
   await $.tool.call({
     tool: TOOL,
@@ -331,15 +331,37 @@ test("on a drawn surface the opener and the open card's controls sit over the ca
     const placed = async () =>
       (await ui.findAll({ type: 'Box' })).filter(one => one.props.position === 'absolute').length
 
+    const isPlacing = surface === 'desktop' || surface === 'mobile'
+
     await ui.press({ key: 'open:a' })
-    expect(await placed()).toBe(surface === 'terminal' ? 0 : 3)
+    expect(await placed()).toBe(isPlacing ? 3 : 0)
     expect(await ui.find({ key: 'reply:a' })).toBeDefined()
     expect(await ui.find({ key: 'resolve:a' })).toBeDefined()
     expect(await ui.find({ key: 'pin:a' })).toBeDefined()
     await ui.press({ key: 'open:a' })
-    expect(await placed()).toBe(surface === 'terminal' ? 0 : 2)
+    expect(await placed()).toBe(isPlacing ? 2 : 0)
     await ui.unmount()
   }
+})
+
+test('on desktop the title is laid over the picture; on VS Code it stands above it, the controls below', async ($, on) => {
+  mock.clock(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha' }] })
+
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const overlay = (await desktop.findAll({ type: 'Box' })).find(one => one.props.position === 'absolute')
+
+  expect(JSON.stringify(overlay?.children)).toContain('open:a')
+  await desktop.unmount()
+
+  const vscode = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await vscode.press({ key: 'open:a' })
+  const cardBox = await vscode.find({ key: 'card:a' })
+  const order = ['open:a', '<svg', 'reply:a', 'resolve:a', 'pin:a'].map(mark => JSON.stringify(cardBox?.children).indexOf(mark))
+
+  expect(order.every(at => at >= 0)).toBe(true)
+  expect([...order].sort((x, y) => x - y)).toEqual(order)
+  await vscode.unmount()
 })
 
 test('on a drawn surface the title is the opener; the terminal keeps its glyph', async ($, on) => {

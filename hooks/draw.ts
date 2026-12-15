@@ -14,7 +14,7 @@ const HEADER_H = 32
 const LEGEND_H = 20
 const AXIS_H = 19
 
-const PAD_X = 15
+export const PAD_X = 15
 const TRACK_X = 271
 const MID = 37
 const TRACK_H = 34
@@ -473,14 +473,14 @@ const movedOf = (events: Touch[], width: number): string[] => {
   return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="68" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
 }
 
-// In the flow layout the pane draws the title and an open card's controls outside the picture.
+// In the flow layout the pane draws the frame, the title and an open card's controls around the picture.
 export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false, isFlow = false): string => {
   const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
-  return svg(frame.width, height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
+  return svg(frame.width, isFlow ? height : height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
-    `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
+    ...(isFlow ? [] : [`<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`]),
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${isFlow ? MID : DOT_Y}" r="6"/>`,
     ...subOf(strand, isFlow),
     ...laneOf(strand, events, frame),

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
+import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
 
 const PANE = 'Strands'
 const TOOL = 'mcp__strands__update'
@@ -712,11 +712,11 @@ export const register: Register = on => {
 
       if (isFlow) {
         return (
-          <Box key={`card:${strand.id}`} flexDirection="column">
-            <Box>{title}</Box>
+          <Box key={`card:${strand.id}`} flexDirection="column" borderStyle="round" borderColor="subtle">
+            <Box paddingX={PAD_X / CELL_PX} paddingTop={1}>{title}</Box>
             <Box>{drawing}</Box>
             {isOpen && (
-              <Box flexDirection="column" gap={1} width="100%" paddingBottom="sm">
+              <Box flexDirection="column" gap={1} width="100%" paddingX={PAD_X / CELL_PX} paddingBottom={1}>
                 {reply(strand)}
                 <Box gap={1}>{actions(strand)}</Box>
               </Box>
@@ -767,7 +767,7 @@ export const register: Register = on => {
         {Svg !== undefined && cards.length > 0 && (
           <Box>{picture(axis(from, latest, width), `From ${clockOf(from)} to ${clockOf(latest)}`)}</Box>
         )}
-        <Box flexDirection="column">{open.map(Svg === undefined ? row : cardOf)}</Box>
+        <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{open.map(Svg === undefined ? row : cardOf)}</Box>
         {gone.length > 0 && (
           <Box key="history-row" paddingLeft={indent}>
             <Button
@@ -786,7 +786,7 @@ export const register: Register = on => {
             </Button>
           </Box>
         )}
-        {isHistory && <Box flexDirection="column">{gone.map(Svg === undefined ? row : cardOf)}</Box>}
+        {isHistory && <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{gone.map(Svg === undefined ? row : cardOf)}</Box>}
         <Box flexDirection="column" width="100%" paddingLeft={indent} paddingBottom="sm">
           <Input
             key={fieldOf(NEW, NEW)}

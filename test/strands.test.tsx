@@ -345,7 +345,7 @@ test("on desktop and mobile the opener and the open card's controls sit over the
   }
 })
 
-test('on desktop the title is laid over the picture; on VS Code it stands above it, the controls below', async ($, on) => {
+test('on desktop the title is laid over the framed picture; on VS Code a bordered Box holds the title, the frameless picture, then the controls', async ($, on) => {
   mock.clock(on)
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha' }] })
 
@@ -353,6 +353,8 @@ test('on desktop the title is laid over the picture; on VS Code it stands above 
   const overlay = (await desktop.findAll({ type: 'Box' })).find(one => one.props.position === 'absolute')
 
   expect(JSON.stringify(overlay?.children)).toContain('open:a')
+  expect((await desktop.find({ key: 'card:a' }))?.props.borderStyle).toBeUndefined()
+  expect(await drawnIn(desktop, /<rect class="(card)"/g)).toHaveLength(1)
   await desktop.unmount()
 
   const vscode = await $.ui.mount({ ...PANE, surface: 'vscode' })
@@ -362,6 +364,9 @@ test('on desktop the title is laid over the picture; on VS Code it stands above 
   const order = ['open:a', '<svg', 'reply:a', 'resolve:a', 'pin:a'].map(mark => drawn.indexOf(mark))
 
   expect(cardBox?.props.flexDirection).toBe('column')
+  expect(cardBox?.props.borderStyle).toBe('round')
+  expect(cardBox?.props.borderColor).toBe('subtle')
+  expect(await drawnIn(vscode, /<rect class="(card)"/g)).toEqual([])
   expect(order.every(at => at >= 0)).toBe(true)
   expect([...order].sort((x, y) => x - y)).toEqual(order)
   await vscode.unmount()
@@ -838,7 +843,7 @@ test('a card carries a handle badge, a status word (one-colour chip while it wai
   expect([idle, pinned].filter(one => one.includes('class="chip"'))).toEqual([])
 })
 
-test('in the flow layout the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
+test('in the flow layout the picture has no frame, the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
   const flow = card({ ...STRAND, handle: 'x'.repeat(20), pull: 3 }, HUE, [], SPAN, false, true)
   const bars = [...flow.matchAll(/class="(?:c|off) bar" x="([\d.]+)"/g)].map(m => Number(m[1]))
   const lastBar = Math.max(...bars)
@@ -846,15 +851,16 @@ test('in the flow layout the dot leads the badge line on the lane, a long handle
   const logged = [{ at: T, by: 'agent', text: 'started' }] as const
   const bare = card(STRAND, HUE, [{ ...logged[0], text: '' }], SPAN, true, true)
 
+  expect(flow).not.toMatch(/class="card"/)
   expect(flow).toMatch(/class="c dot" cx="21" cy="37" r="6"/)
   expect(flow).toMatch(/<g transform="translate\(21.6 -14.2\)">/)
   expect(bars).toHaveLength(3)
   expect(21.6 + lastBar + 4).toBeLessThanOrEqual(META_END)
   expect(flow).toMatch(/>x{10}…</)
-  expect(heightOf(bare)).toBe(HEAD_H + CARD_GAP)
+  expect(heightOf(bare)).toBe(HEAD_H)
   expect(bare).not.toMatch(/class="line"/)
   expect(Math.round((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(card(STRAND, HUE, [...logged], SPAN, true, true))) * 100)).toBe(
-    CONTROLS_H * 100,
+    (CONTROLS_H + CARD_GAP) * 100,
   )
 })
 

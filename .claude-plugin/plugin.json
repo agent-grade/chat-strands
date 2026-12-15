@@ -1,6 +1,6 @@
 {
   "name": "strands",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "The conversation as strands: a pane with one reply box per subject",
   "author": { "name": "Yurii Khiznichenko" },
   "license": "MIT",

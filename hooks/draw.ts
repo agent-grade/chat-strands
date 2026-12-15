@@ -18,7 +18,6 @@ export const PAD_X = 15
 const TRACK_X = 271
 const MID = 37
 const TRACK_H = 34
-const TRACK_Y = MID - TRACK_H / 2
 const INSET = 20
 const GROUP_R = 7
 const MARK_GAP = 1
@@ -211,7 +210,8 @@ const BADGE_MID = BADGE_Y + BADGE_H / 2
 const DOT_ROOM = 12 + SUB_GAP
 const FLOW_SHIFT = `translate(${DOT_ROOM} ${Math.round((MID - BADGE_MID) * 100) / 100})`
 const MOVED_Y = 68
-export const FLOW_TOP = TRACK_Y - (HEAD_H - MOVED_Y)
+const FLOW_TRACK_H = 2 * (GROUP_R + RING + 4)
+export const FLOW_TOP = MID - FLOW_TRACK_H / 2 - (HEAD_H - MOVED_Y)
 
 const statusOf = (strand: Strand): keyof typeof STATUS_W => {
   if (strand.isDone) return 'closed'
@@ -304,12 +304,12 @@ export const axis = (from: number, to: number, width: number): string =>
       .map(({ at, x }) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`),
   )
 
-const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, controls: number): { parts: string[]; height: number } => {
+const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, controls: number, head: number): { parts: string[]; height: number } => {
   const log = logOf(events)
   const isLogged = log.some(one => one.by === 'agent' && one.text === cut(strand.note, LOG_TEXT_CHARS))
   const note = isLogged ? [] : wrap(strand.note, Math.floor((width - 2 * PAD_X) / CHAR_PX))
   const parts: string[] = []
-  let y = HEAD_H + BODY_PAD
+  let y = head + BODY_PAD
 
   note.forEach(line => {
     parts.push(`<text class="muted note" x="${PAD_X}" y="${y + 14.5}" font-size="13.6">${escape(line)}</text>`)
@@ -334,15 +334,15 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, cont
     y += ROW_GAP
   })
 
-  const content = note.length + log.length === 0 ? HEAD_H : y - (log.length > 0 ? ROW_GAP : 0) + BODY_PAD
-  const height = content + controls - HEAD_H
+  const content = note.length + log.length === 0 ? head : y - (log.length > 0 ? ROW_GAP : 0) + BODY_PAD
+  const height = content + controls - head
 
   return {
     parts:
       height === 0
         ? []
         : [
-            `<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`,
+            `<line class="line" x1="1" y1="${head}" x2="${width - 1}" y2="${head}" stroke-width="1"/>`,
             `<clipPath id="inner"><rect width="${width - PAD_X}" height="${content}"/></clipPath>`,
             `<g clip-path="url(#inner)">${parts.join('')}</g>`,
           ],
@@ -429,18 +429,19 @@ const markOf = (group: Group): string => {
     : `<circle class="hollow ${kind}" cx="${x}" cy="${MID}" r="${GROUP_R - 0.75}" stroke-width="1.5"/>${label}`
 }
 
-const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
+const laneOf = (strand: Strand, events: Touch[], frame: Frame, trackH: number): string[] => {
   const trackW = frame.width - PAD_X - TRACK_X
+  const trackY = MID - trackH / 2
   const parts = [
-    `<clipPath id="track"><rect x="${TRACK_X}" y="${TRACK_Y}" width="${trackW}" height="${TRACK_H}" rx="6.5"/></clipPath>`,
-    `<rect class="soft" x="${TRACK_X}" y="${TRACK_Y}" width="${trackW}" height="${TRACK_H}" rx="6.5"/>`,
+    `<clipPath id="track"><rect x="${TRACK_X}" y="${trackY}" width="${trackW}" height="${trackH}" rx="6.5"/></clipPath>`,
+    `<rect class="soft" x="${TRACK_X}" y="${trackY}" width="${trackW}" height="${trackH}" rx="6.5"/>`,
   ]
 
   if (frame.summary > frame.from) {
     const end = Math.min(xOf(Math.min(frame.summary, frame.to), frame), TRACK_X + trackW)
 
     parts.push(
-      `<rect class="summary" x="${TRACK_X}" y="${TRACK_Y}" width="${end - TRACK_X}" height="${TRACK_H}" fill="url(#hatch)" clip-path="url(#track)"/>`,
+      `<rect class="summary" x="${TRACK_X}" y="${trackY}" width="${end - TRACK_X}" height="${trackH}" fill="url(#hatch)" clip-path="url(#track)"/>`,
     )
   }
 
@@ -469,24 +470,26 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame): string[] => {
 }
 
 // When the strand last moved, under the lane's right end, clear of every badge and of the title.
-const movedOf = (events: Touch[], width: number): string[] => {
+const movedOf = (events: Touch[], width: number, y: number): string[] => {
   const last = Math.max(0, ...events.map(one => one.at))
 
-  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="${MOVED_Y}" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
+  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="${y}" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
 }
 
 // In the flow layout the pane draws the frame, the title and an open card's controls around the picture.
 export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false, isFlow = false): string => {
-  const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H) : { parts: [], height: 0 }
-  const height = HEAD_H + body.height
+  const trackH = isFlow ? FLOW_TRACK_H : TRACK_H
+  const lift = (TRACK_H - trackH) / 2
+  const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H, HEAD_H - lift) : { parts: [], height: 0 }
+  const height = HEAD_H - lift + body.height
 
   return svg(frame.width, isFlow ? height - FLOW_TOP : height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
     ...(isFlow ? [] : [`<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`]),
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${isFlow ? MID : DOT_Y}" r="6"/>`,
     ...subOf(strand, isFlow),
-    ...laneOf(strand, events, frame),
-    ...movedOf(events, frame.width),
+    ...laneOf(strand, events, frame, trackH),
+    ...movedOf(events, frame.width, MOVED_Y - lift),
     ...body.parts,
   ], isFlow ? FLOW_TOP : 0)
 }

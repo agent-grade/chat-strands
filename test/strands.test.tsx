@@ -345,7 +345,7 @@ test("on desktop and mobile the opener and the open card's controls sit over the
   }
 })
 
-test("on desktop the title is laid over the framed picture; on VS Code a bordered Box holds the title, the frameless picture, then the controls, a waiting strand's too, none set to full width", async ($, on) => {
+test("on desktop the title is laid over the framed picture; on VS Code a translucent-bordered Box holds the title, the frameless picture, then the controls, a waiting strand's too, none set to full width", async ($, on) => {
   mock.clock(on)
   await $.tool.call({
     tool: TOOL,
@@ -373,7 +373,7 @@ test("on desktop the title is laid over the framed picture; on VS Code a bordere
 
     expect(cardBox?.props.flexDirection).toBe('column')
     expect(cardBox?.props.borderStyle).toBe('round')
-    expect(cardBox?.props.borderColor).toBe('subtle')
+    expect(cardBox?.props.borderColor).toBe('#80808040')
     expect(order.every(at => at >= 0)).toBe(true)
     expect([...order].sort((x, y) => x - y)).toEqual(order)
     expect(drawn).not.toContain('"width":"100%"')
@@ -854,7 +854,7 @@ test('a card carries a handle badge, a status word (one-colour chip while it wai
   expect([idle, pinned].filter(one => one.includes('class="chip"'))).toEqual([])
 })
 
-test('in the flow layout the picture has no frame and keeps above the lane only the margin under the time, the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
+test('in the flow layout the picture has no frame, a shorter lane keeps 4 units round its largest mark and lifts the time with it, above the lane only the margin under the time, the dot leads the badge line on the lane, a long handle still leaves the bars inside, and an open card keeps no room for controls', () => {
   const flow = card({ ...STRAND, handle: 'x'.repeat(20), pull: 3 }, HUE, [], SPAN, false, true)
   const bars = [...flow.matchAll(/class="(?:c|off) bar" x="([\d.]+)"/g)].map(m => Number(m[1]))
   const lastBar = Math.max(...bars)
@@ -862,6 +862,11 @@ test('in the flow layout the picture has no frame and keeps above the lane only 
   const logged = [{ at: T, by: 'agent', text: 'started' }] as const
   const bare = card(STRAND, HUE, [{ ...logged[0], text: '' }], SPAN, true, true)
   const told = card(STRAND, HUE, [...logged], SPAN, true, true)
+  const desktop = card(STRAND, HUE, [...logged], SPAN, true)
+  const laneIn = (drawn: string) => (drawn.match(/<rect class="soft" x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/) ?? []).slice(1).map(Number)
+  const movedIn = (drawn: string) => Number(drawn.match(/class="muted mono moved"[^>]*y="([\d.]+)"/)?.[1])
+  const [laneY = 0, laneH = 0] = laneIn(bare)
+  const [desktopY = 0, desktopH = 0] = laneIn(desktop)
 
   expect(flow).not.toMatch(/class="card"/)
   expect(flow).toMatch(/class="c dot" cx="21" cy="37" r="6"/)
@@ -869,15 +874,14 @@ test('in the flow layout the picture has no frame and keeps above the lane only 
   expect(bars).toHaveLength(3)
   expect(21.6 + lastBar + 4).toBeLessThanOrEqual(META_END)
   expect(flow).toMatch(/>x{10}…</)
-  expect(bare).toMatch(new RegExp(`viewBox="0 ${FLOW_TOP} ${WIDTH} ${HEAD_H - FLOW_TOP}"`))
-  expect(Number(bare.match(/<rect class="soft" x="[\d.]+" y="([\d.]+)"/)?.[1]) - FLOW_TOP).toBe(
-    HEAD_H - Number(bare.match(/class="muted mono moved"[^>]*y="([\d.]+)"/)?.[1]),
-  )
+  expect([laneY + laneH / 2, laneH / 2 - 9]).toEqual([37, 4])
+  expect(laneH).toBeLessThan(desktopH)
+  expect(movedIn(bare) - laneY - laneH).toBe(movedIn(desktop) - desktopY - desktopH)
+  expect(bare).toMatch(new RegExp(`viewBox="0 ${FLOW_TOP} ${WIDTH} `))
+  expect(laneY - FLOW_TOP).toBe(FLOW_TOP + heightOf(bare) - movedIn(bare))
   expect(bare).not.toMatch(/class="line"/)
   expect(Number(told.match(/<clipPath id="inner"><rect [^>]*height="([\d.]+)"/)?.[1])).toBe(FLOW_TOP + heightOf(told))
-  expect(Math.round((heightOf(card(STRAND, HUE, [...logged], SPAN, true)) - heightOf(told)) * 100)).toBe(
-    (CONTROLS_H + CARD_GAP + FLOW_TOP) * 100,
-  )
+  expect(Math.round((heightOf(desktop) - heightOf(told)) * 100)).toBe((CONTROLS_H + CARD_GAP + FLOW_TOP + (desktopH - laneH) / 2) * 100)
 })
 
 test('the first event sits a fixed 20 units into the lane, the latest 20 short of its end, at any span', () => {

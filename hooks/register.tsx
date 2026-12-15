@@ -712,7 +712,7 @@ export const register: Register = on => {
 
       if (isFlow) {
         return (
-          <Box key={`card:${strand.id}`} flexDirection="column" borderStyle="round" borderColor="subtle">
+          <Box key={`card:${strand.id}`} flexDirection="column" borderStyle="round" borderColor="#80808040">
             <Box paddingX={PAD_X / CELL_PX} paddingTop={0.5}>{title}</Box>
             <Box>{drawing}</Box>
             {isOpen && (

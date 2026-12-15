@@ -692,10 +692,13 @@ export const register: Register = on => {
       </Box>
     )
 
+    // VS Code draws a `position: "absolute"` Box in the flow.
+    const isFlow = e.surface === 'vscode'
+
     const cardOf = (strand: Strand) => {
       const isOpen = shown.has(strand.id)
       const drawing = picture(
-        card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen),
+        card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen, isFlow),
         altOf(strand, eventsOf(marks, strand.id), isOpen),
       )
       const title = (
@@ -707,17 +710,14 @@ export const register: Register = on => {
         </Button>
       )
 
-      // VS Code draws a `position: "absolute"` Box in the flow, so there the title and controls go above and below the picture.
-      if (e.surface === 'vscode') {
+      if (isFlow) {
         return (
           <Box key={`card:${strand.id}`} flexDirection="column">
             <Box>{title}</Box>
             <Box>{drawing}</Box>
             {isOpen && (
               <Box flexDirection="column" gap={1} width="100%" paddingBottom="sm">
-                <Box flexDirection="column" width="100%">
-                  {reply(strand)}
-                </Box>
+                {reply(strand)}
                 <Box gap={1}>{actions(strand)}</Box>
               </Box>
             )}

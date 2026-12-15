@@ -205,6 +205,9 @@ const CHIP_PAD = 6.4
 const MUTED_SL = 12
 const HANDLE_CHAR_PX = 7.52
 const SUB_GAP = 9.6
+const BADGE_MID = 51.2
+const DOT_ROOM = 12 + SUB_GAP
+const FLOW_SHIFT = `translate(${DOT_ROOM} ${Math.round((MID - BADGE_MID) * 100) / 100})`
 
 const statusOf = (strand: Strand): keyof typeof STATUS_W => {
   if (strand.isDone) return 'closed'
@@ -297,7 +300,7 @@ export const axis = (from: number, to: number, width: number): string =>
       .map(({ at, x }) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`),
   )
 
-const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { parts: string[]; height: number } => {
+const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, controls: number): { parts: string[]; height: number } => {
   const log = logOf(events)
   const isLogged = log.some(one => one.by === 'agent' && one.text === cut(strand.note, LOG_TEXT_CHARS))
   const note = isLogged ? [] : wrap(strand.note, Math.floor((width - 2 * PAD_X) / CHAR_PX))
@@ -328,20 +331,24 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame): { p
   })
 
   const content = note.length + log.length === 0 ? HEAD_H : y - (log.length > 0 ? ROW_GAP : 0) + BODY_PAD
+  const height = content + controls - HEAD_H
 
   return {
-    parts: [
-      `<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`,
-      `<clipPath id="inner"><rect width="${width - PAD_X}" height="100%"/></clipPath>`,
-      `<g clip-path="url(#inner)">${parts.join('')}</g>`,
-    ],
-    height: content + CONTROLS_H - HEAD_H,
+    parts:
+      height === 0
+        ? []
+        : [
+            `<line class="line" x1="1" y1="${HEAD_H}" x2="${width - 1}" y2="${HEAD_H}" stroke-width="1"/>`,
+            `<clipPath id="inner"><rect width="${width - PAD_X}" height="100%"/></clipPath>`,
+            `<g clip-path="url(#inner)">${parts.join('')}</g>`,
+          ],
+    height,
   }
 }
 
-const subOf = (strand: Strand): string[] => {
+const subOf = (strand: Strand, isFlow: boolean): string[] => {
   const handle = strand.handle ?? ''
-  const label = handle === '' ? 'no handle' : cut(handle, HANDLE_CHARS)
+  const label = handle === '' ? 'no handle' : cut(handle, HANDLE_CHARS - (isFlow ? Math.ceil(DOT_ROOM / HANDLE_CHAR_PX) : 0))
   const size = [...label].length * HANDLE_CHAR_PX + 12.8
   const status = statusOf(strand)
   let x = PAD_X
@@ -373,7 +380,10 @@ const subOf = (strand: Strand): string[] => {
     )
   })
 
-  return [`<clipPath id="meta"><rect width="${META_END}" height="${HEAD_H}"/></clipPath>`, `<g clip-path="url(#meta)">${parts.join('')}</g>`]
+  return [
+    `<clipPath id="meta"><rect width="${META_END}" height="${HEAD_H}"/></clipPath>`,
+    `<g clip-path="url(#meta)">${isFlow ? `<g transform="${FLOW_SHIFT}">${parts.join('')}</g>` : parts.join('')}</g>`,
+  ]
 }
 
 type Group = { xs: number[]; people: number }
@@ -461,15 +471,16 @@ const movedOf = (events: Touch[], width: number): string[] => {
   return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="68" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
 }
 
-export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false): string => {
-  const body = isOpen ? bodyOf(strand, events, frame) : { parts: [], height: 0 }
+// `isFlow`: the title and an open card's controls stand outside the picture, so it keeps no room for them.
+export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame, isOpen = false, isFlow = false): string => {
+  const body = isOpen ? bodyOf(strand, events, frame, isFlow ? 0 : CONTROLS_H) : { parts: [], height: 0 }
   const height = HEAD_H + body.height
 
   return svg(frame.width, height + CARD_GAP, style(hue, strand.isDone ? MUTED_SL : undefined), [
     `<defs>${HATCH}</defs>`,
     `<rect class="card" x="0.5" y="0.5" width="${frame.width - 1}" height="${height - 1}" rx="10" stroke-width="1"/>`,
-    `<circle class="c dot" cx="${PAD_X + 6}" cy="${DOT_Y}" r="6"/>`,
-    ...subOf(strand),
+    `<circle class="c dot" cx="${PAD_X + 6}" cy="${isFlow ? MID : DOT_Y}" r="6"/>`,
+    ...subOf(strand, isFlow),
     ...laneOf(strand, events, frame),
     ...movedOf(events, frame.width),
     ...body.parts,

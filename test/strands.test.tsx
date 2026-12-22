@@ -1166,6 +1166,8 @@ test('the tool asks for short titles and notes', async ($, on) => {
 
   expect(told[0]).toMatch(/`title`: a noun phrase of two to four words/)
   expect(told[0]).toMatch(/`note`: one short line, under 60 characters/)
+  expect(told[0]).toMatch(/`waits` is true only when the person can act on it the moment they open the pane/)
+  expect(told[0]).toMatch(/Judge every flag again with each update, and let the note name the act/)
   expect(told[0]).toMatch(/A task list or todo list shown under the message is not a strand/)
   expect(told[0]).toMatch(/Send it in the same message as another tool call, never alone/)
   expect(told[0]?.length).toBeLessThan(4096)

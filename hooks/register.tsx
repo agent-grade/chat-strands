@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { BoxProps, CoreEngineInterface, Register } from 'claude-code'
 
 import type { Order, Strand, Touch } from '../types'
-import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X, axis, card, clockOf, cut, header, hueAt, legend, liftOf, logOf } from './draw'
+import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X, axis, card, clean, clockOf, cut, header, hueAt, legend, liftOf, logOf, momentOf, rangeOf } from './draw'
 
 const PANE = 'Strands'
 const TOOL = 'mcp__strands__update'
@@ -75,6 +75,7 @@ const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
 
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
+const MINUTE_MS = 60_000
 const STALE_MS = 2 * 60 * 60 * 1000
 // The calls that change something; Bash stays out, since a reading command and a writing one look alike.
 const CHANGING = new Set(['Edit', 'Write', 'NotebookEdit', 'Agent'])
@@ -111,11 +112,14 @@ const touch = async ($: Engine, ids: Mark[], by: Touch['by']) => {
     ...Object.fromEntries(
       ids.map(({ id, text }) => [
         id,
-        [...(now[id] ?? []), { at, by, text: cut(text, TEXT_CHARS) }].slice(-TOUCHES_KEPT),
+        [...(now[id] ?? []), { at, by, text: cut(clean(text), TEXT_CHARS) }].slice(-TOUCHES_KEPT),
       ]),
     ),
   }))
 }
+
+// Every object answers to some names of its own, "constructor" or "toString"; as an id, one would find that in place of a strand's.
+const ownId = (id: string): string => (id in {} ? `${id}-` : id)
 
 const backfill = async ($: Engine) => {
   const strands = await read($, list)
@@ -144,15 +148,15 @@ const changesOf = (input: unknown): Change[] => {
 
     const { id, title, note, handle, waits, pull, done } = one as Record<string, unknown>
 
-    if (typeof id !== 'string' || id === '') {
+    if (typeof id !== 'string' || clean(id) === '') {
       return []
     }
 
-    const change: Change = { id }
+    const change: Change = { id: ownId(clean(id)) }
 
-    if (typeof title === 'string') change.title = title
-    if (typeof note === 'string') change.note = note
-    if (typeof handle === 'string') change.handle = handle
+    if (typeof title === 'string') change.title = clean(title)
+    if (typeof note === 'string') change.note = clean(note)
+    if (typeof handle === 'string') change.handle = clean(handle)
     if (typeof waits === 'boolean') change.isWaiting = waits
     if (typeof done === 'boolean') change.isDone = done
     if (typeof pull === 'number') {
@@ -210,13 +214,19 @@ const byPull =
   (a: Strand, b: Strand): number =>
     rank(b) - rank(a) || lastAt(marks, b.id) - lastAt(marks, a.id)
 
-const lineOf = (strand: Strand, marks: Record<string, Touch[]>): string =>
+const movedOf = (at: number, today: number): string => {
+  const [day, time] = [momentOf(at, today), clockOf(at)]
+
+  return `moved ${day === time ? time : `${day} ${time}`}`
+}
+
+const lineOf = (strand: Strand, marks: Record<string, Touch[]>, today: number): string =>
   [
     `${strand.id}: "${strand.title}"${strand.handle === undefined ? '' : ` (${strand.handle})`}`,
     strand.isWaiting ? 'waits on you' : '',
     `pull ${strand.pull}`,
     strand.note,
-    lastAt(marks, strand.id) === 0 ? '' : `moved ${clockOf(lastAt(marks, strand.id))}`,
+    lastAt(marks, strand.id) === 0 ? '' : movedOf(lastAt(marks, strand.id), today),
   ]
     .filter(part => part !== '')
     .join(' · ')
@@ -226,10 +236,10 @@ const PALETTE = ['claude', 'suggestion', 'success', 'permission', 'planMode', 'm
 const themeOf = (id: string) =>
   PALETTE[[...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % PALETTE.length] ?? PALETTE[0]
 
-const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
+const altOf = (strand: Strand, events: Touch[], isOpen: boolean, today: number): string => {
   const mine = events.filter(one => one.by === 'person').length
   const lift = liftOf(strand)
-  const last = events.length === 0 ? '' : `, last ${clockOf(Math.max(...events.map(one => one.at)))}`
+  const last = events.length === 0 ? '' : `, last ${momentOf(Math.max(...events.map(one => one.at)), today)}`
 
   return [
     strand.title,
@@ -238,7 +248,7 @@ const altOf = (strand: Strand, events: Touch[], isOpen: boolean): string => {
     lift,
     `pull ${strand.pull} of 3`,
     `${events.length} ${events.length === 1 ? 'event' : 'events'}${last}, ${mine} by you`,
-    ...(isOpen ? [strand.note, ...logOf(events).map(one => `${clockOf(one.at)} ${one.by === 'person' ? 'you' : 'me'}: ${one.text}`)] : []),
+    ...(isOpen ? [strand.note, ...logOf(events).map(one => `${momentOf(one.at, today)} ${one.by === 'person' ? 'you' : 'me'}: ${one.text}`)] : []),
   ]
     .filter(part => part !== '')
     .join(', ')
@@ -323,6 +333,8 @@ export const register: Register = on => {
   const drafts = new Map<string, string>()
   const sent = new Map<string, number>()
   const live = new Set<string>()
+  const spent = new Set<string>()
+  const day: { drawn?: string; timer?: { cancel: () => void } } = {}
   const pane: Shown = {}
   // The strand the running turn's prompt replied in, and whether a tool call has moved it since.
   const asked: { id?: string; isTouched: boolean } = { isTouched: false }
@@ -351,11 +363,27 @@ export const register: Register = on => {
     await backfill($)
     const strands = await read($, list)
     await update($, opened, now => now.filter(id => !strands.some(one => one.id === id && one.isDone)))
+    day.timer?.cancel()
+    day.timer = $.clock.every(MINUTE_MS, async () => {
+      const today = new Date(await $.clock.now()).toDateString()
+      if (day.drawn !== undefined && day.drawn !== today) await update($, drawn, n => n + 1)
+    })
+
+    return next(e)
+  })
+
+  // A clear or a resume leaves this module running over a conversation that heard none of it.
+  on('session.end', async ($, e, next) => {
+    given.list = ''
+    asked.id = undefined
+    reminded.clear()
+    Object.assign(work, { calls: 0, isTracked: false, owed: 0 })
 
     return next(e)
   })
 
   on('command.run', { command: 'strands' }, async $ => {
+    live.clear()
     pane.title = titleOf(await read($, list))
     await $.ui.open({ id: PANE, title: pane.title })
 
@@ -439,9 +467,9 @@ export const register: Register = on => {
       stale.length === 0
         ? undefined
         : `These strands have not moved for 2 hours: ${stale
-            .map(one => `"${one.title}" since ${clockOf(lastAt(marks, one.id))}`)
+            .map(one => `"${one.title}" since ${momentOf(lastAt(marks, one.id), at)}`)
             .join('; ')}. Update or close each with ${TOOL} in this turn.`
-    const listed = open.map(one => lineOf(one, marks)).join('\n')
+    const listed = open.map(one => lineOf(one, marks, at)).join('\n')
     const isChanged = listed !== given.list
     given.list = listed
     const block =
@@ -473,7 +501,7 @@ export const register: Register = on => {
 
       if (id !== undefined && !isTouched && e.reason === 'answer' && text !== '') {
         await touch($, [{ id, text }], 'agent')
-        await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(text, TEXT_CHARS) } : one)))
+        await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
     }
 
@@ -492,7 +520,11 @@ export const register: Register = on => {
   })
 
   on('ui.close', async ($, e, next) => {
-    if (e.id === PANE) pane.title = undefined
+    if (e.id === PANE) {
+      pane.title = undefined
+      live.clear()
+      day.drawn = undefined
+    }
 
     return next(e)
   })
@@ -527,27 +559,49 @@ export const register: Register = on => {
     const from = Math.min(...cards.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
     const width = Math.max(MIN_WIDTH, e.props.bodyColumns * CELL_PX)
-    const frame = { from, to: latest, summary, width }
+    const today = await $.clock.now()
+    day.drawn = new Date(today).toDateString()
+    const frame = { from, to: latest, summary, width, today }
     const count = open.length === 0 ? 'No strands yet.' : countOf(open)
     // The last change the pane took in, never the clock, so a pane that stopped taking them in shows it.
     const updated = Math.max(latest, summary)
-    const stamp = updated === 0 ? '' : `updated ${clockOf(updated)}`
+    const stamp = updated === 0 ? '' : `updated ${momentOf(updated, today)}`
 
-    const send = async (key: string, title: string | undefined, value: string) => {
+    const renew = (key: string) => {
+      sent.set(key, (sent.get(key) ?? 0) + 1)
+
+      return update($, drawn, n => n + 1)
+    }
+
+    // Words the conversation did not take are back in their box, in sight.
+    const giveBack = async (key: string, text: string) => {
+      drafts.set(key, [text, drafts.get(key) ?? ''].filter(one => one !== '').join(' '))
+      const isClosed = (await update($, list, now => [...now])).some(one => one.id === key && one.isDone)
+      if (isClosed) await update($, history, () => true)
+      if (key !== NEW) await update($, opened, now => [...now.filter(one => one !== key), key])
+      await renew(key)
+    }
+
+    // A second Enter, or a Resolve with it, can still come from a field already sent, before the next one is drawn in its place.
+    const send = async (field: string, key: string, title: string | undefined, value: string) => {
       const text = value.trim()
+      const entry = JSON.stringify([key, field, text])
 
-      if (text === '') {
+      if (text === '' || spent.has(entry)) {
         return
       }
 
-      void $.prompt.submit({
-        text: title === undefined ? text : `[${title}] ${text}`,
-        asUser: true,
-        consent: title === undefined ? 'Wrote a thought in the Strands pane' : `Replied in the strand "${title}"`,
-      })
+      spent.add(entry)
       drafts.delete(key)
-      sent.set(key, (sent.get(key) ?? 0) + 1)
-      await update($, drawn, n => n + 1)
+      void $.prompt
+        .submit({
+          text: title === undefined ? text : `[${title}] ${text}`,
+          asUser: true,
+          consent: title === undefined ? 'Wrote a thought in the Strands pane' : `Replied in the strand "${title}"`,
+        })
+        .catch(() => ({ drop: 'failed' }))
+        .then(({ drop }) => (drop === undefined ? undefined : giveBack(key, text)))
+      await renew(key)
       await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
     }
 
@@ -581,23 +635,26 @@ export const register: Register = on => {
       return wasLive.has(field) ? undefined : (drafts.get(key) ?? '')
     }
 
-    const reply = (strand: Strand, field = fieldOf(strand.id, `reply:${strand.id}`)) => (
+    const replyField = (strand: Strand) => fieldOf(strand.id, `reply:${strand.id}`)
+    const newField = fieldOf(NEW, NEW)
+
+    const reply = (strand: Strand, field = replyField(strand)) => (
       <Input
         key={field}
         placeholder="Reply in this strand"
         submitLabel="send"
         value={draftOf(strand.id, field)}
         onInput={value => void drafts.set(strand.id, value)}
-        onSubmit={value => void send(strand.id, strand.title, value)}
+        onSubmit={value => void send(field, strand.id, strand.title, value)}
       />
     )
 
-    const actions = (strand: Strand) => strand.isDone ? [
+    const actions = (strand: Strand, field = replyField(strand)) => strand.isDone ? [
       <Button
         key={`reopen:${strand.id}`}
         label="Reopen"
         onPress={async () => {
-          void send(strand.id, strand.title, drafts.get(strand.id) ?? '')
+          void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: false })
           await queue($, strand.id, false)
           await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
@@ -609,11 +666,11 @@ export const register: Register = on => {
         key={`resolve:${strand.id}`}
         label="Resolve"
         onPress={async () => {
-          void send(strand.id, strand.title, drafts.get(strand.id) ?? '')
+          await update($, opened, now => now.filter(one => one !== strand.id))
           await change(strand.id, { isDone: true })
           await queue($, strand.id, true)
+          await send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
-          await update($, opened, now => now.filter(one => one !== strand.id))
           await retitle($, pane)
         }}
       />,
@@ -657,7 +714,7 @@ export const register: Register = on => {
           </Box>
           {lastOf(strand) > 0 && timeFits(strand) && (
             <Text dimColor tabular>
-              {clockOf(lastOf(strand))}
+              {momentOf(lastOf(strand), today)}
             </Text>
           )}
         </Box>
@@ -668,7 +725,7 @@ export const register: Register = on => {
               {logOf(eventsOf(marks, strand.id)).map(one => (
                 <Box gap={1}>
                   <Text mono dimColor tabular>
-                    {clockOf(one.at)}
+                    {momentOf(one.at, today)}
                   </Text>
                   <Box width={3} flexShrink={0}>
                     {one.by === 'person' ? (
@@ -701,7 +758,7 @@ export const register: Register = on => {
       const isOpen = shown.has(strand.id)
       const drawing = picture(
         card(strand, hueAt(strands.findIndex(one => one.id === strand.id)), eventsOf(marks, strand.id), frame, isOpen, isFlow),
-        altOf(strand, eventsOf(marks, strand.id), isOpen),
+        altOf(strand, eventsOf(marks, strand.id), isOpen, today),
       )
       const title = (
         <Button key={`open:${strand.id}`} plain hover={{ underline: true }} onPress={() => toggle(strand.id)}>
@@ -744,7 +801,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1} width={e.props.bodyColumns}>
         <Box paddingLeft={indent} gap={2}>
-          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width, updated), [count, stamp].filter(Boolean).join(' · '))}
+          {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width, updated, today), [count, stamp].filter(Boolean).join(' · '))}
           {Svg === undefined && stamp !== '' && <Text dimColor>{stamp}</Text>}
         </Box>
         {open.length > 0 && (
@@ -763,7 +820,7 @@ export const register: Register = on => {
         )}
         {Svg !== undefined && cards.length > 0 && <Box>{picture(legend(summary > from, width), legendAltOf(summary > from))}</Box>}
         {Svg !== undefined && cards.length > 0 && (
-          <Box>{picture(axis(from, latest, width), `From ${clockOf(from)} to ${clockOf(latest)}`)}</Box>
+          <Box>{picture(axis(from, latest, width, today), rangeOf(from, latest, today))}</Box>
         )}
         <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{open.map(Svg === undefined ? row : cardOf)}</Box>
         {gone.length > 0 && (
@@ -787,12 +844,12 @@ export const register: Register = on => {
         {isHistory && <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{gone.map(Svg === undefined ? row : cardOf)}</Box>}
         <Box flexDirection="column" width="100%" paddingLeft={indent} paddingBottom="sm">
           <Input
-            key={fieldOf(NEW, NEW)}
+            key={newField}
             placeholder="A new thought, in no strand"
             submitLabel="send"
-            value={draftOf(NEW, fieldOf(NEW, NEW))}
+            value={draftOf(NEW, newField)}
             onInput={value => void drafts.set(NEW, value)}
-            onSubmit={value => void send(NEW, undefined, value)}
+            onSubmit={value => void send(newField, NEW, undefined, value)}
           />
         </Box>
       </Box>

@@ -1,22 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { CARD_GAP, CONTROLS_H, FLOW_TOP, HEAD_H, META_END, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
-
-const PANE = {
-  plugin: 'strands',
-  component: 'Pane',
-  requestId: 'Strands',
-  props: {
-    title: 'Strands',
-    isFocused: false,
-    bodyColumns: 40,
-    placement: 'dock',
-    scroll: { offset: 0, bodyRows: 40 },
-    view: {},
-  },
-} as const
-
-const TOOL = 'mcp__strands__update'
+import { PANE, TOOL } from './kit'
 
 type Mounted = {
   findAll: (query: { type: string }) => Promise<{ text: string; props: Record<string, unknown> }[]>
@@ -1101,7 +1086,7 @@ test('the axis centres a label on each round time over the lane, none outside it
 test('axis labels never touch: a short span in a narrow lane steps out until each has clear room', () => {
   const at = (hours: number, minutes: number) => new Date(2026, 11, 6, hours, minutes).getTime()
   const boxes = (from: number, to: number, width: number) =>
-    [...axis(from, to, width).matchAll(/<text class="muted" x="([\d.]+)"[^>]*>(\d\d:\d\d)</g)].map(m => Number(m[1]))
+    [...axis(from, to, width).matchAll(/<text class="muted" x="([\d.]+)"[^>]*>(\d\d[:-]\d\d)</g)].map(m => Number(m[1]))
 
   for (const width of [520, 600, 944, 1400]) {
     for (const [from, to] of [[at(16, 15), at(16, 55)], [at(9, 0), at(9, 3)], [at(8, 30), at(22, 36)], [at(0, 0), at(0, 0) + 3 * 86_400_000]]) {

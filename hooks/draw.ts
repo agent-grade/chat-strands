@@ -41,7 +41,7 @@ const WHO_X = PAD_X + TIME_W + LOG_GAP
 const TEXT_X = Math.round((WHO_X + WHO_W + LOG_GAP) * 100) / 100
 // The cap-height middle of the pane's title over TITLE_MID, measured in a desktop shot.
 const DOT_Y = 23.4
-const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map(minutes => minutes * 60_000)
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 10080].map(minutes => minutes * 60_000)
 const MOST_TICKS = 8
 // The widest axis label, "00:00" at 11.52 in Chrome (32.61), and the clear gap kept between two.
 const LABEL_W = 33
@@ -129,7 +129,8 @@ export const cut = (text: string, chars: number): string => {
   return points.length <= chars ? text : `${points.slice(0, chars - 1).join('').trimEnd()}…`
 }
 
-export const wrap = (text: string, chars: number, most = Infinity): string[] => {
+export const wrap = (text: string, room: number, most = Infinity): string[] => {
+  const chars = Math.max(1, room)
   const lines: string[] = []
 
   for (const paragraph of text.split('\n')) {
@@ -180,6 +181,9 @@ export const logOf = (events: Touch[]): Touch[] =>
     .slice(-LOG_EVENTS)
     .map(one => ({ ...one, text: cut(one.text, LOG_TEXT_CHARS) }))
 
+// Neither a picture nor a pane takes these, however they are written: one would blank the whole of it.
+export const clean = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffe\uffff\p{Cs}]/gu, '')
+
 const escape = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -187,6 +191,25 @@ export const clockOf = (ms: number): string => {
   const date = new Date(ms)
 
   return [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, '0')).join(':')
+}
+
+const dayOf = (ms: number): string => {
+  const date = new Date(ms)
+
+  return [date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+
+// A time on another day than `today` reads as its date, in the same five characters.
+export const momentOf = (ms: number, today: number): string =>
+  new Date(ms).toDateString() === new Date(today).toDateString() ? clockOf(ms) : dayOf(ms)
+
+const isOneDay = (...times: number[]): boolean => new Set(times.map(at => new Date(at).toDateString())).size === 1
+
+export const rangeOf = (from: number, to: number, today: number): string => {
+  const isSameDay = isOneDay(from, to, today)
+  const [start, end] = [from, to].map(at => (isSameDay ? clockOf(at) : `${dayOf(at)} ${clockOf(at)}`))
+
+  return `From ${start} to ${end}`
 }
 
 export const liftOf = (strand: Strand): string => {
@@ -221,7 +244,7 @@ const statusOf = (strand: Strand): keyof typeof STATUS_W => {
   return 'open'
 }
 
-type Frame = { from: number; to: number; summary: number; width: number }
+type Frame = { from: number; to: number; summary: number; width: number; today?: number }
 
 const spanOf = (width: number): number => width - PAD_X - TRACK_X - 2 * INSET
 
@@ -230,19 +253,24 @@ const stepOf = (span: number, lane: number): number =>
   STEPS[STEPS.length - 1] ??
   60_000
 
-const roundTo = (at: number, unit: number, round: (n: number) => number): number => {
-  const offset = new Date(at).getTimezoneOffset() * 60_000
+const labelOf = (at: number, from: number, to: number): string => (!isOneDay(from, to) && clockOf(at) === '00:00' ? dayOf(at) : clockOf(at))
 
-  return round((at - offset) / unit) * unit + offset
+// The wall clock counted as if it never changed, so a tick keeps its hour over the days it does.
+const wallOf = (at: number): number => at - new Date(at).getTimezoneOffset() * 60_000
+
+const atWall = (wall: number): number => {
+  const date = new Date(wall)
+
+  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes()).getTime()
 }
 
 const xOf = (at: number, { from, to, width }: Frame): number =>
   TRACK_X + INSET + ((at - from) / Math.max(to - from, 1)) * spanOf(width)
 
-export const header = (title: string, width: number, updated = 0): string =>
+export const header = (title: string, width: number, updated = 0, today = updated): string =>
   svg(width, HEADER_H, style(), [
     `<text class="fg" x="0" y="23" font-size="20.8" font-weight="600">${escape(title)}</text>`,
-    ...(updated === 0 ? [] : [`<text class="muted updated" x="${width}" y="23" font-size="12.8" text-anchor="end">updated ${clockOf(updated)}</text>`]),
+    ...(updated === 0 ? [] : [`<text class="muted updated" x="${width}" y="23" font-size="12.8" text-anchor="end">updated ${momentOf(updated, today)}</text>`]),
   ])
 
 export const legend = (hasSummary: boolean, width: number): string => {
@@ -277,8 +305,8 @@ export const ticksOf = (from: number, to: number, width: number): number[] => {
   const step = stepOf(to - from, spanOf(width))
   const ticks: number[] = []
 
-  for (let at = roundTo(from, step, Math.floor); at <= to; at += step) {
-    ticks.push(at)
+  for (let wall = Math.floor(wallOf(from) / step) * step; atWall(wall) <= to; wall += step) {
+    if (atWall(wall) >= from - step) ticks.push(atWall(wall))
   }
 
   if (ticks.length >= 2) {
@@ -288,7 +316,8 @@ export const ticksOf = (from: number, to: number, width: number): number[] => {
   return to - from < 60_000 ? [to] : [from, to]
 }
 
-export const axis = (from: number, to: number, width: number): string =>
+// A lane that ended before today says so with its first label.
+export const axis = (from: number, to: number, width: number, today = to): string =>
   svg(
     width,
     AXIS_H,
@@ -301,10 +330,10 @@ export const axis = (from: number, to: number, width: number): string =>
 
         return last === undefined || one.x - last.x >= LABEL_W + LABEL_GAP ? [...kept, one] : kept
       }, [])
-      .map(({ at, x }) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${clockOf(at)}</text>`),
+      .map(({ at, x }, place) => `<text class="muted" x="${x}" y="13" font-size="11.52" text-anchor="middle">${place === 0 && !isOneDay(to, today) ? dayOf(at) : labelOf(at, from, to)}</text>`),
   )
 
-const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, controls: number, head: number): { parts: string[]; height: number } => {
+const bodyOf = (strand: Strand, events: Touch[], { width, to, summary, today = to }: Frame, controls: number, head: number): { parts: string[]; height: number } => {
   const log = logOf(events)
   const isLogged = log.some(one => one.by === 'agent' && one.text === cut(strand.note, LOG_TEXT_CHARS))
   const note = isLogged ? [] : wrap(strand.note, Math.floor((width - 2 * PAD_X) / CHAR_PX))
@@ -324,7 +353,7 @@ const bodyOf = (strand: Strand, events: Touch[], { width, summary }: Frame, cont
     const isPerson = one.by === 'person'
 
     parts.push(
-      `<text class="muted mono time" x="${one.at < summary ? PAD_X - TILDE_W : PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${clockOf(one.at)}</text>`,
+      `<text class="muted mono time" x="${one.at < summary ? PAD_X - TILDE_W : PAD_X}" y="${y + 15}" font-size="12.8">${one.at < summary ? '~' : ''}${momentOf(one.at, today)}</text>`,
       `<text class="${isPerson ? 'c' : 'muted'} who" x="${WHO_X}" y="${y + 14.5}" font-size="11.52" letter-spacing="0.58"${isPerson ? ' font-weight="600"' : ''}>${isPerson ? 'YOU' : 'ME'}</text>`,
     )
     wrap(one.text, Math.floor((width - TEXT_X - PAD_X) / CHAR_PX), LOG_LINES_EACH).forEach(line => {
@@ -470,10 +499,10 @@ const laneOf = (strand: Strand, events: Touch[], frame: Frame, trackH: number): 
 }
 
 // When the strand last moved, under the lane's right end, clear of every badge and of the title.
-const movedOf = (events: Touch[], width: number, y: number): string[] => {
+const movedOf = (events: Touch[], { width, to, today = to }: Frame, y: number): string[] => {
   const last = Math.max(0, ...events.map(one => one.at))
 
-  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="${y}" font-size="11.52" text-anchor="end">${clockOf(last)}</text>`]
+  return last === 0 ? [] : [`<text class="muted mono moved" x="${width - PAD_X}" y="${y}" font-size="11.52" text-anchor="end">${momentOf(last, today)}</text>`]
 }
 
 // In the flow layout the pane draws the frame, the title and an open card's controls around the picture.
@@ -489,7 +518,7 @@ export const card = (strand: Strand, hue: number, events: Touch[], frame: Frame,
     `<circle class="c dot" cx="${PAD_X + 6}" cy="${isFlow ? MID : DOT_Y}" r="6"/>`,
     ...subOf(strand, isFlow),
     ...laneOf(strand, events, frame, trackH),
-    ...movedOf(events, frame.width, MOVED_Y - lift),
+    ...movedOf(events, frame, MOVED_Y - lift),
     ...body.parts,
   ], isFlow ? FLOW_TOP : 0)
 }

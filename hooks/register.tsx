@@ -6,7 +6,8 @@ import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X,
 
 const PANE = 'Strands'
 const TOOL = 'mcp__chat-strands__update'
-const NEW = 'new'
+// The bottom box's words belong to no strand, and no strand's id is empty.
+const NEW = ''
 
 const DESCRIPTION = [
   'Keeps the Strands pane beside the chat current: one strand per subject this conversation holds.',
@@ -669,7 +670,7 @@ export const register: Register = on => {
     )
 
     const replyField = (strand: Strand) => fieldOf(strand.id, `reply:${strand.id}`)
-    const newField = fieldOf(NEW, NEW)
+    const newField = fieldOf(NEW, 'new')
 
     const reply = (strand: Strand, field = replyField(strand)) => (
       <Input

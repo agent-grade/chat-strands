@@ -175,6 +175,23 @@ test('what the last conversation was told or owes ends with it', async ($, on) =
   expect(told[1]).toContain('Open strands, by pull:\na: "Alpha"')
 })
 
+test('a strand with the id new keeps its words apart from the box at the bottom', async ($, on) => {
+  mock.clock(on, { now: T })
+  const { sent } = hear(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'new', title: 'Alpha' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'open:new' })
+  await ui.input({ key: 'reply:new', text: 'for alpha', kind: 'change' })
+  await ui.input({ key: 'new', text: 'a loose thou', kind: 'change' })
+  await ui.redraw()
+  expect(await valuesIn(ui)).toEqual(['for alpha', 'a loose thou'])
+
+  await ui.input({ key: 'reply:new', text: 'for alpha' })
+  expect(sent).toEqual(['[Alpha] for alpha'])
+  expect(await valuesIn(ui)).toEqual(['a loose thou'])
+  await ui.unmount()
+})
+
 test('a clear takes the words left for its strands, and keeps a thought in none', async ($, on) => {
   mock.clock(on, { now: T })
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))

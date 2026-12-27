@@ -69,7 +69,7 @@ test('the agent opens strands and each draws as one row, on every surface', asyn
 
       expect(alts).toHaveLength(5)
       expect(alts[0]).toBe('1 waits on you · 2 open')
-      expect(alts[1]).toMatch(/^Large dots are yours/)
+      expect(alts[1]).toMatch(/^Filled dots are yours, hollow dots the agent/)
       expect(alts[2]).toMatch(/^From \d\d:\d\d to \d\d:\d\d$/)
       expect(alts[3]).toMatch(/^Release, waits on you, lifted by the agent, pull 3 of 3, 1 event/)
       expect(alts[4]).toMatch(/^Invoice, pull 0 of 3, 1 event/)

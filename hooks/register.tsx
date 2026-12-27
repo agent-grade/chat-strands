@@ -256,7 +256,7 @@ const altOf = (strand: Strand, events: Touch[], isOpen: boolean, today: number):
 }
 
 const legendAltOf = (hasSummary: boolean): string =>
-  `Large dots are yours, small dots the agent’s${hasSummary ? '; a hatched stretch reaches the agent only as a summary' : ''}`
+  `Filled dots are yours, hollow dots the agent’s${hasSummary ? '; a hatched stretch reaches the agent only as a summary' : ''}`
 
 const countOf = (open: Strand[]): string => {
   const waiting = open.filter(one => one.isWaiting).length

@@ -8,10 +8,10 @@ type On = Parameters<Parameters<typeof test>[1]>[1]
 const ALPHA = { id: 'a', title: 'Alpha', note: 'set up' }
 const BETA = { id: 'b', title: 'Beta', note: 'set up' }
 
-// The conversation: every prompt enters, and the test says when a turn starts and how it ends.
+// The conversation: every prompt but `no` enters, and the test says when a turn starts and how it ends.
 const talk = async ($: Engine, on: On, ...strands: object[]) => {
   mock.clock(on)
-  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.submit', (_, e) => ({ text: e.text, ...(e.text === 'no' ? { drop: 'refused' } : {}) }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   await $.tool.call({ tool: TOOL, strands: strands.length > 0 ? strands : [ALPHA, BETA] })
@@ -72,6 +72,20 @@ test('a typed prompt that runs ahead of a reply queued from the pane leaves each
   await end($, 'Two.')
   await start($, '[Alpha] one?')
   await end($, 'One.')
+
+  expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up', 'one?', 'One.'], ['set up', 'two?', 'Two.']])
+})
+
+test('a prompt a hook refused does not cost the next reply its answer, from the pane or typed', async ($, on) => {
+  await talk($, on)
+  await $.prompt.submit({ text: 'no' })
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  await end($, 'One.')
+  await $.prompt.submit({ text: 'no' })
+  await $.prompt.submit({ text: '[Beta] two?' })
+  await start($, '[Beta] two?')
+  await end($, 'Two.')
 
   expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up', 'one?', 'One.'], ['set up', 'two?', 'Two.']])
 })

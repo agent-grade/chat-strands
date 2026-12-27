@@ -350,6 +350,10 @@ export const register: Register = on => {
 
     return one
   }
+  const forget = (one: Sent) => {
+    const at = waiting.indexOf(one)
+    if (at >= 0) waiting.splice(at, 1)
+  }
   const reminded = new Map<string, number>()
   // The open-strands list the agent was last given, so a quiet stretch adds nothing.
   const given = { list: '' }
@@ -457,7 +461,7 @@ export const register: Register = on => {
     const at = await $.clock.now()
     const open = (await read($, list)).filter(one => !one.isDone)
     const replied = open.find(one => e.text.startsWith(`[${one.title}]`))
-    remember(e.text, replied?.id, false)
+    const remembered = remember(e.text, replied?.id, false)
     const text = e.text.slice((replied?.title.length ?? 0) + 2).trim()
     if (replied !== undefined && text !== '') await touch($, [{ id: replied.id, text }], 'person')
 
@@ -490,7 +494,10 @@ export const register: Register = on => {
     work.owed = 0
     const context = [told, block, untrackedLine].filter((line): line is string => line !== undefined)
 
-    return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
+    const entered = await next(context.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...context] })
+    if (entered.drop !== undefined) forget(remembered)
+
+    return entered
   })
 
   // A turn names the last prompt it took, and never takes a typed one together with one from the pane. If it took
@@ -633,8 +640,7 @@ export const register: Register = on => {
       await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
       void entered.then(({ drop }) => {
         if (drop === undefined) return undefined
-        const at = waiting.indexOf(remembered)
-        if (at >= 0) waiting.splice(at, 1)
+        forget(remembered)
 
         return giveBack(key, text)
       })

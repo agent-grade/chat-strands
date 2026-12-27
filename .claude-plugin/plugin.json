@@ -1,7 +1,7 @@
 {
   "name": "chat-strands",
   "displayName": "Chat Strands",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "description": "The conversation as strands: a pane with one reply box per subject",
   "author": { "name": "Yurii Khiznichenko" },
   "homepage": "https://github.com/agent-grade/chat-strands#readme",

@@ -5,7 +5,7 @@ own reply box. A long session holds many subjects at once; here you see which
 ones wait on you, and answer each where it sits.
 
 ```
-/plugin install chat-strands --marketplace agent-grade/strands
+/plugin install chat-strands --marketplace agent-grade/chat-strands
 ```
 
 ![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane-light.png#gh-light-mode-only)
@@ -16,11 +16,11 @@ ones wait on you, and answer each where it sits.
 In a terminal session, type the line above at the prompt. From a shell:
 
 ```sh
-claude plugin install chat-strands --marketplace agent-grade/strands
+claude plugin install chat-strands --marketplace agent-grade/chat-strands
 ```
 
 In the desktop app: click + next to the prompt box, then Plugins, Add
-marketplace with `agent-grade/strands`, then Add plugin.
+marketplace with `agent-grade/chat-strands`, then Add plugin.
 
 Then type `/strands` to open the pane, and ask the agent to keep it current.
 
@@ -98,7 +98,7 @@ Code the extension at 2.1.299 or later.
 - **An update does not arrive.** `claude plugin update chat-strands@strands` takes
   the newest version; start a new session after it.
 
-Something else: [open an issue](https://github.com/agent-grade/strands/issues).
+Something else: [open an issue](https://github.com/agent-grade/chat-strands/issues).
 
 </details>
 
@@ -108,7 +108,7 @@ Something else: [open an issue](https://github.com/agent-grade/strands/issues).
 Try it from a clone:
 
 ```sh
-claude --plugin-dir /path/to/strands
+claude --plugin-dir /path/to/chat-strands
 ```
 
 Check a change:

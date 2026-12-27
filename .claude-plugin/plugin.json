@@ -4,6 +4,8 @@
   "version": "0.3.15",
   "description": "The conversation as strands: a pane with one reply box per subject",
   "author": { "name": "Yurii Khiznichenko" },
+  "homepage": "https://github.com/agent-grade/chat-strands#readme",
+  "repository": "https://github.com/agent-grade/chat-strands",
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

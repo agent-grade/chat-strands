@@ -1552,3 +1552,12 @@ test('a strand reply typed in the chat is logged as the person once, as a reply 
   expect(log).toEqual(['set up', 'typed here', 'sent from the pane'])
   expect(who).toEqual(['muted ME', 'c YOU', 'c YOU'])
 })
+
+test('a prompt the pane itself sent is not logged a second time', async ($, on) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await $.prompt.submit({ text: '[Alpha] from the pane', origin: { kind: 'plugin', name: PANE.plugin } })
+
+  expect((await alphaIn($)).log).toEqual(['set up'])
+})

@@ -19,8 +19,14 @@ In a terminal session, type the line above at the prompt. From a shell:
 claude plugin install chat-strands --marketplace agent-grade/chat-strands
 ```
 
-In the desktop app: click + next to the prompt box, then Plugins, Add
-marketplace with `agent-grade/chat-strands`, then Add plugin.
+The desktop app and VS Code on the same computer then have it too. To install it
+from there instead:
+
+- **Desktop app:** in **Plugins** (or **Customize**, then **Plugins**) in the
+  sidebar, choose **Add**, then **Add marketplace**, and enter
+  `agent-grade/chat-strands`.
+- **VS Code:** type `/plugins`, open the **Marketplaces** tab and enter
+  `agent-grade/chat-strands`, then install it from the **Plugins** tab.
 
 ## Use it
 
@@ -34,59 +40,72 @@ The pane opens. From there the agent opens a strand for each subject, marks the
 ones that wait on you, and closes them when they are done. You answer in the
 pane.
 
+Try:
+
+- "B, but shorter" in a strand's reply box, when the agent offered A and B.
+- "We also need a licence for the font" in the box at the bottom. The agent opens
+  a strand for it.
+- "What should I look at first?" in the chat, which works as before.
+
 In the pane:
 
-- **Open a strand** by its title to see its log and reply. The agent gets your
-  reply as a normal prompt that starts with the strand's title, so "B, but
-  shorter" is enough.
+- **Open a strand** by its title, or with `▸` in the terminal, to see its log
+  and reply. The agent gets your reply as a normal prompt that starts with the
+  strand's title.
 - **Resolve** closes a strand and sends what is still in its reply box. **Pin**
-  lifts one. The agent hears of both with your next prompt. Closed strands stay
-  under **N closed**, with **Reopen**.
-- **The box at the bottom** sends a thought that belongs to no strand, such as
-  "We also need a licence for the font". The agent opens a strand for it.
+  lifts one. The agent hears of both when it next updates its strands, or with
+  the next prompt you type in the chat. Closed strands stay under **N closed**,
+  with **Reopen**.
+- **The box at the bottom** sends a thought that belongs to no strand.
 
-The chat still works as before. "What should I look at first?" gets an answer
-from the strands.
-
-How to read a row: a filled dot is something you said, a hollow one is the
-agent's. The three bars say how hard the strand pulls, from the agent's side.
-Strands that wait on you come first. A hatched stretch is from before the
-conversation was compacted: the agent has it only as a summary.
+How to read a row: on the timeline, a filled dot is something you said, a hollow
+one is the agent's. The three bars say how hard the strand pulls, from the
+agent's side. A hatched stretch is from before the conversation was compacted:
+the agent has it only as a summary. By default, strands that wait on you come
+first; **Order by** changes that.
 
 ## What it does on your machine
 
 It talks to no server, and it reads and writes no files. It adds one
 command, `/strands`, and one tool, `mcp__chat-strands__update`, with which the
-agent keeps the list. With your prompts it tells the agent which strands are
-open and what you did in the pane. The strands live in the session and end
-with it.
+agent keeps the list. It tells the agent which strands are open and what you did
+in the pane.
+
+Of the conversation, a strand's log keeps the start of your reply and, when the
+agent did not update the strand itself, the first line of its answer, which also
+becomes the strand's note: up to 90 characters each. All of it is kept in the
+running session only. The strands are gone after `/clear`, and when you resume
+the session later.
 
 <details>
-<summary><b>What the agent is told, exactly</b></summary>
+<summary><b>What the agent is told</b></summary>
 
 - The tool's description asks for one strand per subject, and for the strands to
-  be right before the agent answers: a question it ends on waits on you, what
-  you called finished is closed.
+  be right before the agent answers: a question only you can answer waits on you,
+  what you called finished is closed, a new subject has its strand.
 - The tool takes a list of strands: `id`, `title`, a one-line `note`, the
   `handle` it already goes by (a PR or issue number), `waits`, `pull` (0 to 3)
   and `done`. A strand left out stays as it is.
-- With your prompt, when it changed since the last one: the open strands, and
-  what you closed, reopened, pinned or unpinned in the pane.
-- A strand that pulls and has not moved for two hours is named, with a request
-  to update or close it.
-- After a turn with several edits or subagent launches and no strand moved, the
-  agent is asked to open or update one.
-- Your prompts that start with `[a strand's title]` go to that strand's log. So
-  does the first line of the answer, if the agent did not update the strand
-  itself.
+- The tool answers with how many strands are open and closed, what you closed,
+  reopened, pinned or unpinned in the pane, and which strands are pinned.
+  `/strands` answers "Strands pane opened."
+- A prompt you type in the chat carries, when there is something new to say:
+  - the open strands, and what you did in the pane;
+  - a strand that pulls and has not moved for two hours, with a request to update
+    or close it;
+  - after a turn with two or more edits or subagent launches and no strand moved,
+    a request to open or update one.
+- A reply from the pane carries the strand's title, in brackets, and your words.
+  Typed in the chat with that title, it goes to the strand as well.
 
 </details>
 
 <details>
 <summary><b>Where it draws</b></summary>
 
-Panes need a recent Claude Code: 2.1.287 or later in the terminal, and in VS
-Code the extension at 2.1.299 or later.
+The pane needs Claude Code 2.1.299 or later in the terminal and in VS Code, and
+2.1.331 or later in the desktop app, where `/status` shows the version. On an
+older one it stays blank.
 
 - **Desktop app and VS Code:** cards with a timeline, as in the picture. In VS
   Code the title stands above the row, and an open strand's reply and actions
@@ -100,10 +119,16 @@ Code the extension at 2.1.299 or later.
 
 - **`/strands` is unknown.** Check with `/plugin` that Chat Strands is installed
   and enabled, then start a new session.
-- **A strand is out of date.** The top of the pane says when it last changed. Ask
-  the agent to update it, or resolve it yourself.
-- **An update does not arrive.** `claude plugin update chat-strands@strands` takes
-  the newest version; start a new session after it.
+- **`/strands` opens something else.** Another plugin has that command. Disable
+  that plugin with `/plugin`, then start a new session.
+- **The pane is blank.** Claude Code is older than the versions named above.
+- **A strand is out of date.** The top of the pane says when any strand last
+  changed, and each row when that strand did. Ask the agent to update it, or
+  resolve it yourself.
+- **An update does not arrive.** If you installed from this repository,
+  `claude plugin update chat-strands@strands` takes the newest version; start a
+  new session after it. Installed from Anthropic's directory, it updates by
+  itself.
 
 Something else: [open an issue](https://github.com/agent-grade/chat-strands/issues).
 

@@ -96,6 +96,29 @@ test('a reply finds its strand though it was renamed since, or shares its title'
   expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up'], ['set up', 'one?', 'One.', 'two?', 'Two.']])
 })
 
+test("a subagent's turn takes no strand from the one that started it", async ($, on) => {
+  await talk($, on)
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  await $.turn.start({ text: 'look around', turnId: 'its own', agentId: 'agent' })
+  await end($, 'One.')
+
+  expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'One.'])
+})
+
+test('a strand moved by the tool in one turn still gets the answer of the next', async ($, on) => {
+  await talk($, on)
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'moved' }] })
+  await end($, 'One.')
+  await reply($, 'a', 'two?')
+  await start($, '[Alpha] two?')
+  await end($, 'Two.')
+
+  expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'moved', 'two?', 'Two.'])
+})
+
 test('an answer that a clear overtakes leaves nothing behind', async ($, on) => {
   const state = { isCleared: false }
   const written: unknown[] = []

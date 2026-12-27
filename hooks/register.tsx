@@ -102,7 +102,7 @@ const eventsOf = (marks: Record<string, Touch[]>, id: string): Touch[] =>
 const lastAt = (marks: Record<string, Touch[]>, id: string): number =>
   Math.max(0, ...eventsOf(marks, id).map(mark => mark.at))
 
-const touch = async ($: Engine, ids: Mark[], by: Touch['by']) => {
+const touch = async ($: Engine, ids: Mark[], by: Touch['by'], isOnlyKnown = false) => {
   if (ids.length === 0) {
     return
   }
@@ -111,7 +111,7 @@ const touch = async ($: Engine, ids: Mark[], by: Touch['by']) => {
   await update($, touches, now => ({
     ...now,
     ...Object.fromEntries(
-      ids.map(({ id, text }) => [
+      ids.filter(({ id }) => !isOnlyKnown || now[id] !== undefined).map(({ id, text }) => [
         id,
         [...(now[id] ?? []), { at, by, text: cut(clean(text), TEXT_CHARS) }].slice(-TOUCHES_KEPT),
       ]),
@@ -521,7 +521,8 @@ export const register: Register = on => {
       asked.isRunning = false
 
       if (id !== undefined && !isTouched && e.reason === 'answer' && text !== '') {
-        await touch($, [{ id, text }], 'agent')
+        // A clear can empty the strands in this very moment; the write sees it, a look before it would not.
+        await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
     }

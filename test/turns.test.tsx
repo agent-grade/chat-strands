@@ -95,3 +95,25 @@ test('a reply finds its strand though it was renamed since, or shares its title'
 
   expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up'], ['set up', 'one?', 'One.', 'two?', 'Two.']])
 })
+
+test('an answer that a clear overtakes leaves nothing behind', async ($, on) => {
+  const state = { isCleared: false }
+  const written: unknown[] = []
+  on('state.get', async (_, e, next) => {
+    const stored = await next(e)
+
+    return state.isCleared && e.key === 'touches' ? { value: { ...stored.value, value: { shape: 'touches-1', value: {} } } } : stored
+  })
+  on('state.set', (_, e, next) => {
+    if (state.isCleared && e.key === 'touches') written.push(e.value)
+
+    return next(e)
+  })
+  await talk($, on)
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  state.isCleared = true
+  await end($, 'One.')
+
+  expect(JSON.stringify(written)).not.toContain('One.')
+})

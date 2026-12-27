@@ -175,6 +175,21 @@ test('what the last conversation was told or owes ends with it', async ($, on) =
   expect(told[1]).toContain('Open strands, by pull:\na: "Alpha"')
 })
 
+test('a clear takes the words left for its strands, and keeps a thought in none', async ($, on) => {
+  mock.clock(on, { now: T })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'open:a' })
+  await ui.input({ key: 'reply:a', text: 'old words', kind: 'change' })
+  await ui.input({ key: 'new', text: 'a loose thou', kind: 'change' })
+  await $.session.end({ sessionId: 'one', reason: 'clear' })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Another' }] })
+
+  expect(await valuesIn(ui)).toEqual(['a loose thou'])
+  await ui.unmount()
+})
+
 test('a strand may be named after what every object has, and hold a character no picture can', async ($, on) => {
   mock.clock(on, { now: T })
   await $.tool.call({ tool: TOOL, strands: [{ id: 'constructor', title: 'Alpha', note: 'set\u0007 up\ud800\nand on\there' }, { id: 'b\u0007b' }] })

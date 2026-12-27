@@ -389,6 +389,8 @@ export const register: Register = on => {
     given.list = ''
     waiting.length = 0
     reminded.clear()
+    // A reply goes with its strand; a thought in none is still the person's to send.
+    drafts.forEach((_, key) => key !== NEW && drafts.delete(key))
     Object.assign(work, { calls: 0, isTracked: false, owed: 0 })
 
     return next(e)

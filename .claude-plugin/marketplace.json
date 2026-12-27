@@ -1,6 +1,6 @@
 {
   "name": "strands",
-  "description": "The conversation as strands: a pane with one reply box per subject",
+  "description": "A pane beside your Claude Code chat with one row per subject, each with its own reply box",
   "owner": { "name": "Yurii Khiznichenko" },
   "plugins": [{ "name": "chat-strands", "source": "./" }],
   "renames": { "strands": "chat-strands" }

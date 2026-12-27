@@ -449,11 +449,7 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    if (e.command !== undefined) {
-      remember(e.text)
-
-      return next(e)
-    }
+    if (e.command !== undefined) return next(e)
 
     const told = await doneByPerson($)
     const at = await $.clock.now()

@@ -61,6 +61,18 @@ test('an answer to several prompts at once goes to no strand, and the next one t
   expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'three?', 'Three.'])
 })
 
+test('a slash command the model answers does not cost the next reply its answer', async ($, on) => {
+  await talk($, on)
+  await $.prompt.submit({ text: '/hello world', command: 'hello' })
+  await start($, '<command-message>hello</command-message>')
+  await end($, 'Hello.')
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  await end($, 'One.')
+
+  expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'One.'])
+})
+
 test('a prompt that went into a running turn does not cost the next reply its answer', async ($, on) => {
   await talk($, on)
   await $.prompt.submit({ text: 'go on' })

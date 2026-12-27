@@ -19,7 +19,7 @@ export type Order = 'started' | 'moved' | 'pull'
 
 declare module 'claude-code' {
   interface PluginState {
-    strands: {
+    'chat-strands': {
       list: Shaped<Strand[]>
       closed: Shaped<string[]>
       pins: Shaped<Record<string, boolean>>

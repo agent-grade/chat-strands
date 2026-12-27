@@ -1,5 +1,5 @@
 export const PANE = {
-  plugin: 'strands',
+  plugin: 'chat-strands',
   component: 'Pane',
   requestId: 'Strands',
   props: {
@@ -12,4 +12,4 @@ export const PANE = {
   },
 } as const
 
-export const TOOL = 'mcp__strands__update'
+export const TOOL = 'mcp__chat-strands__update'

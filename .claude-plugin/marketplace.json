@@ -2,5 +2,6 @@
   "name": "strands",
   "description": "The conversation as strands: a pane with one reply box per subject",
   "owner": { "name": "Yurii Khiznichenko" },
-  "plugins": [{ "name": "strands", "source": "./" }]
+  "plugins": [{ "name": "chat-strands", "source": "./" }],
+  "renames": { "strands": "chat-strands" }
 }

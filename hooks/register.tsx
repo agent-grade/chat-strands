@@ -5,7 +5,7 @@ import type { Order, Strand, Touch } from '../types'
 import { CARD_GAP, CONTROLS_PAD, META_END, MIN_WIDTH, PAD_X, TITLE_MID, TITLE_X, axis, card, clean, clockOf, cut, header, hueAt, legend, liftOf, logOf, momentOf, rangeOf } from './draw'
 
 const PANE = 'Strands'
-const TOOL = 'mcp__strands__update'
+const TOOL = 'mcp__chat-strands__update'
 const NEW = 'new'
 
 const DESCRIPTION = [
@@ -50,28 +50,28 @@ const SCHEMA = {
   required: ['strands'],
 }
 
-const list = atom({ plugin: 'strands', key: 'list' } as const, [], {
+const list = atom({ plugin: 'chat-strands', key: 'list' } as const, [], {
   shape: 'strands-1',
 })
-const closed = atom({ plugin: 'strands', key: 'closed' } as const, [], {
+const closed = atom({ plugin: 'chat-strands', key: 'closed' } as const, [], {
   shape: 'closed-1',
 })
-const pins = atom({ plugin: 'strands', key: 'pins' } as const, {}, {
+const pins = atom({ plugin: 'chat-strands', key: 'pins' } as const, {}, {
   shape: 'pins-1',
 })
-const touches = atom({ plugin: 'strands', key: 'touches' } as const, {}, {
+const touches = atom({ plugin: 'chat-strands', key: 'touches' } as const, {}, {
   shape: 'touches-1',
 })
-const opened = atom({ plugin: 'strands', key: 'opened' } as const, [], {
+const opened = atom({ plugin: 'chat-strands', key: 'opened' } as const, [], {
   shape: 'opened-1',
 })
-const reopened = atom({ plugin: 'strands', key: 'reopened' } as const, [], {
+const reopened = atom({ plugin: 'chat-strands', key: 'reopened' } as const, [], {
   shape: 'reopened-1',
 })
-const history = atom({ plugin: 'strands', key: 'history' } as const, false)
-const order = atom({ plugin: 'strands', key: 'order' } as const, 'pull')
-const drawn = atom({ plugin: 'strands', key: 'drawn' } as const, 0)
-const compacted = atom({ plugin: 'strands', key: 'compacted' } as const, 0)
+const history = atom({ plugin: 'chat-strands', key: 'history' } as const, false)
+const order = atom({ plugin: 'chat-strands', key: 'order' } as const, 'pull')
+const drawn = atom({ plugin: 'chat-strands', key: 'drawn' } as const, 0)
+const compacted = atom({ plugin: 'chat-strands', key: 'compacted' } as const, 0)
 
 const TOUCHES_KEPT = 60
 const TEXT_CHARS = 90
@@ -447,7 +447,7 @@ export const register: Register = on => {
     const open = (await read($, list)).filter(one => !one.isDone)
     const title = /^\[([^\]]+)\]/.exec(e.text)?.[1]
     const replied = open.find(one => one.title === title)
-    const isPane = e.origin?.kind === 'plugin' && e.origin.name === 'strands'
+    const isPane = e.origin?.kind === 'plugin' && e.origin.name === 'chat-strands'
 
     if (replied !== undefined) {
       asked.id = replied.id

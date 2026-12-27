@@ -1,11 +1,11 @@
-# strands
+# Chat Strands
 
 A pane beside your Claude Code chat with one row per subject, each with its
 own reply box. A long session holds many subjects at once; here you see which
 ones wait on you, and answer each where it sits.
 
 ```
-/plugin install strands --marketplace agent-grade/strands
+/plugin install chat-strands --marketplace agent-grade/strands
 ```
 
 ![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane-light.png#gh-light-mode-only)
@@ -16,7 +16,7 @@ ones wait on you, and answer each where it sits.
 In a terminal session, type the line above at the prompt. From a shell:
 
 ```sh
-claude plugin install strands --marketplace agent-grade/strands
+claude plugin install chat-strands --marketplace agent-grade/strands
 ```
 
 In the desktop app: click + next to the prompt box, then Plugins, Add
@@ -50,7 +50,7 @@ conversation was compacted: the agent has it only as a summary.
 ## What it does on your machine
 
 It talks to no server, and it reads and writes no files. It adds one
-command, `/strands`, and one tool, `mcp__strands__update`, with which the
+command, `/strands`, and one tool, `mcp__chat-strands__update`, with which the
 agent keeps the list. With your prompts it tells the agent which strands are
 open and what you did in the pane. The strands live in the session and end
 with it.
@@ -91,12 +91,12 @@ Code the extension at 2.1.299 or later.
 
 - **The pane stays empty.** Strands come from the agent. Ask it to open a strand
   for each subject.
-- **`/strands` is unknown.** Check with `/plugin` that strands is installed and
-  enabled, then start a new session.
+- **`/strands` is unknown.** Check with `/plugin` that Chat Strands is installed
+  and enabled, then start a new session.
 - **A strand is out of date.** The top of the pane says when it last changed. Ask
   the agent to update it, or resolve it yourself.
-- **An update does not arrive.** `claude plugin update strands@strands` takes the
-  newest version; start a new session after it.
+- **An update does not arrive.** `claude plugin update chat-strands@strands` takes
+  the newest version; start a new session after it.
 
 Something else: [open an issue](https://github.com/agent-grade/strands/issues).
 

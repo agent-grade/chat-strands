@@ -74,7 +74,7 @@ test('words the conversation refused are back in their box, and go out when sent
   expect(sent).toEqual(['[Alpha] ship it'])
 })
 
-test('words given back stay in their box until the person edits them, and the log does not say they were sent', async ($, on) => {
+test('words given back stay in their box, edited or not, and the log does not say they were sent', async ($, on) => {
   mock.clock(on, { now: T })
   hear(on, 1)
   const redraw = (note: string) => $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Beta', note }] })
@@ -89,7 +89,7 @@ test('words given back stay in their box until the person edits them, and the lo
 
   await ui.input({ key: 'reply:a:2', text: 'ship it now', kind: 'change' })
   await redraw('three')
-  expect(await valuesIn(ui)).toEqual([])
+  expect(await valuesIn(ui)).toEqual(['ship it now'])
   await ui.unmount()
 })
 

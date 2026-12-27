@@ -335,8 +335,6 @@ const doneByPerson = async ($: Parameters<typeof read>[0]) => {
 export const register: Register = on => {
   const drafts = new Map<string, string>()
   const sent = new Map<string, number>()
-  const live = new Set<string>()
-  const edited = new Set<string>()
   const spent = new Set<string>()
   const day: { drawn?: string; timer?: { cancel: () => void } } = {}
   const pane: Shown = {}
@@ -397,7 +395,6 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'strands' }, async $ => {
-    live.clear()
     pane.title = titleOf(await read($, list))
     await $.ui.open({ id: PANE, title: pane.title })
 
@@ -544,7 +541,6 @@ export const register: Register = on => {
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE) {
       pane.title = undefined
-      live.clear()
       day.drawn = undefined
     }
 
@@ -664,21 +660,6 @@ export const register: Register = on => {
       />
     )
 
-    const wasLive = new Set(live)
-    live.clear()
-    // A box may be drawn twice in a moment: its words go with each drawing, until the person's own edit.
-    const draftOf = (key: string, field: string) => {
-      const draft = drafts.get(key) ?? ''
-      live.add(field)
-      if (!wasLive.has(field)) edited.delete(field)
-
-      return edited.has(field) || (wasLive.has(field) && draft === '') ? undefined : draft
-    }
-    const edit = (key: string, field: string, value: string) => {
-      edited.add(field)
-      drafts.set(key, value)
-    }
-
     const replyField = (strand: Strand) => fieldOf(strand.id, `reply:${strand.id}`)
     const newField = fieldOf(NEW, NEW)
 
@@ -687,8 +668,8 @@ export const register: Register = on => {
         key={field}
         placeholder="Reply in this strand"
         submitLabel="send"
-        value={draftOf(strand.id, field)}
-        onInput={value => edit(strand.id, field, value)}
+        value={drafts.get(strand.id) ?? ''}
+        onInput={value => void drafts.set(strand.id, value)}
         onSubmit={value => void send(field, strand.id, strand.title, value)}
       />
     )
@@ -891,8 +872,8 @@ export const register: Register = on => {
             key={newField}
             placeholder="A new thought, in no strand"
             submitLabel="send"
-            value={draftOf(NEW, newField)}
-            onInput={value => edit(NEW, newField, value)}
+            value={drafts.get(NEW) ?? ''}
+            onInput={value => void drafts.set(NEW, value)}
             onSubmit={value => void send(newField, NEW, undefined, value)}
           />
         </Box>

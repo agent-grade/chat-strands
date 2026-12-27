@@ -504,24 +504,37 @@ test('send clears the field it was typed in, by drawing a fresh one', async ($, 
   await ui.unmount()
 })
 
-test('a redraw leaves a field being typed in alone, and a reopened card brings its draft back', async ($, on) => {
+test('what is typed in a field stays there, as it is typed, until it is sent or deleted', async ($, on) => {
   mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
   await $.tool.call({ tool: TOOL, strands: [{ id: 'release', title: 'Release' }] })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const field = async () => (await ui.find({ key: 'reply:release' }))?.props
+  const move = (note: string) => $.tool.call({ tool: TOOL, strands: [{ id: 'release', note }] })
+  const fold = () => ui.press({ key: 'open:release' })
+  const type = (key: string, text: string) => ui.input({ key, text, kind: 'change' })
+  const values = async () => (await ui.findAll({ type: 'Input' })).map(one => one.props.value)
 
-  await ui.press({ key: 'open:release' })
-  expect((await field())?.value).toBe('')
-  await ui.input({ key: 'reply:release', text: 'half a thou', kind: 'change' })
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'release', note: 'moved on' }] })
-  await ui.redraw()
-  expect(await field()).toBeDefined()
-  expect((await field())?.value).toBeUndefined()
+  await fold()
+  expect(await values()).toEqual(['', ''])
+  await type('reply:release', 'half')
+  await type('new', 'a thou')
+  await move('one')
+  expect(await values()).toEqual(['half', 'a thou'])
+  await type('reply:release', 'half a thou')
+  await move('two')
+  expect(await values()).toEqual(['half a thou', 'a thou'])
 
-  await ui.press({ key: 'open:release' })
-  await ui.press({ key: 'open:release' })
-  expect((await field())?.value).toBe('half a thou')
+  await fold()
+  await fold()
+  await type('reply:release', 'half a thought')
+  await move('three')
+  expect(await values()).toEqual(['half a thought', 'a thou'])
+
+  await type('new', '')
+  await ui.input({ key: 'reply:release', text: 'half a thought' })
+  await move('four')
+  expect(await values()).toEqual(['', ''])
   await ui.unmount()
 })
 

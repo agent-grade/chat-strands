@@ -12,4 +12,7 @@ export const PANE = {
   },
 } as const
 
-export const TOOL = 'mcp__chat-strands__update'
+// The full name the engine makes of a tool's own.
+export const toolOf = (name: string) => `mcp__${PANE.plugin}__${name}`
+
+export const TOOL = toolOf('update')

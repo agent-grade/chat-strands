@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { PANE, TOOL } from './kit'
+import { PANE, TOOL, toolOf } from './kit'
 
 type On = Parameters<Parameters<typeof test>[1]>[1]
 
@@ -121,7 +121,7 @@ test('past midnight a time of the day before reads as its date, though nothing m
   const clock = mock.clock(on, { now: T })
   const { told } = hear(on)
   on('command.register', () => ({ value: { command: 'strands' } }))
-  on('tool.register', () => ({ value: { tool: TOOL } }))
+  on('tool.register', (_, e) => ({ value: { tool: toolOf(e.name) } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ source: 'startup', cwd: '/work' })
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up', pull: 2 }] })

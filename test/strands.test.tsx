@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { CARD_GAP, CONTROLS_H, FLOW_TOP, HEAD_H, META_END, axis, card, clockOf, cut, header, hueAt, legend, ticksOf, wrap } from '../hooks/draw'
-import { PANE, TOOL } from './kit'
+import { PANE, TOOL, toolOf } from './kit'
 
 type Mounted = {
   findAll: (query: { type: string }) => Promise<{ text: string; props: Record<string, unknown> }[]>
@@ -266,7 +266,7 @@ test('by pull, waits lead, then pins, then pull; equal pull goes by the last mov
 test('a strand stored without events gets a lane, and old events read as no text', async ($, on) => {
   mock.clock(on, { now: 1_000_000 })
   on('command.register', () => ({ value: { command: 'strands' } }))
-  on('tool.register', () => ({ value: { tool: TOOL } }))
+  on('tool.register', (_, e) => ({ value: { tool: toolOf(e.name) } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('state.get', async (_, e, next) => {
     const stored = await next(e)
@@ -1143,7 +1143,7 @@ test('the tool asks for short titles and notes', async ($, on) => {
   on('tool.register', (_, e) => {
     told.push(e.description)
 
-    return { value: { tool: TOOL } }
+    return { value: { tool: toolOf(e.name) } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 

@@ -270,9 +270,7 @@ const titleOf = (strands: Strand[]): string => {
   return waits === 0 ? 'Strands' : `Strands · ${waits} ${waits === 1 ? 'wait' : 'waits'}`
 }
 
-// The open strand a prompt replies in: its title in brackets comes first, typed in the chat or sent from the pane.
-const repliedIn = async ($: Engine, text: string) =>
-  (await read($, list)).find(one => !one.isDone && text.startsWith(`[${one.title}]`))
+type Sent = { text: string; id?: string; isOver: boolean }
 
 type Shown = { title?: string }
 
@@ -342,7 +340,17 @@ export const register: Register = on => {
   const day: { drawn?: string; timer?: { cancel: () => void } } = {}
   const pane: Shown = {}
   // The strand the running turn's prompt replied in, and whether a tool call has moved it since.
-  const asked: { id?: string; isTouched: boolean } = { isTouched: false }
+  const asked: { id?: string; isTouched: boolean; isRunning: boolean } = { isTouched: false, isRunning: false }
+  // The prompts sent and not yet seen to start a turn, each with the strand it replies in.
+  const waiting: Sent[] = []
+  const remember = (text: string, id?: string): Sent => {
+    // With no turn running, what was sent over the last one went into it, or was dropped.
+    if (!asked.isRunning) waiting.splice(0, waiting.length, ...waiting.filter(one => !one.isOver))
+    const one = { text, id, isOver: asked.isRunning }
+    waiting.push(one)
+
+    return one
+  }
   const reminded = new Map<string, number>()
   // The open-strands list the agent was last given, so a quiet stretch adds nothing.
   const given = { list: '' }
@@ -380,6 +388,7 @@ export const register: Register = on => {
   // A clear or a resume leaves this module running over a conversation that heard none of it.
   on('session.end', async ($, e, next) => {
     given.list = ''
+    waiting.length = 0
     reminded.clear()
     Object.assign(work, { calls: 0, isTracked: false, owed: 0 })
 
@@ -443,13 +452,16 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     if (e.command !== undefined) {
+      remember(e.text)
+
       return next(e)
     }
 
     const told = await doneByPerson($)
     const at = await $.clock.now()
     const open = (await read($, list)).filter(one => !one.isDone)
-    const replied = await repliedIn($, e.text)
+    const replied = open.find(one => e.text.startsWith(`[${one.title}]`))
+    remember(e.text, replied?.id)
     const text = e.text.slice((replied?.title.length ?? 0) + 2).trim()
     if (replied !== undefined && text !== '') await touch($, [{ id: replied.id, text }], 'person')
 
@@ -485,12 +497,13 @@ export const register: Register = on => {
     return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
   })
 
-  // The turn's own text says which strand it answers: a prompt sent over a running turn waits for its own,
-  // and one sent from the pane never passes this module's prompt.submit.
+  // A turn names the last prompt it took. If it took more than one, its answer belongs to no one strand.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      asked.id = (await repliedIn($, e.text))?.id
+      const taken = waiting.splice(0, waiting.findIndex(one => one.text === e.text) + 1)
+      asked.id = taken.length === 1 ? taken[0]?.id : undefined
       asked.isTouched = false
+      asked.isRunning = true
     }
 
     return next(e)
@@ -504,6 +517,7 @@ export const register: Register = on => {
       work.isTracked = false
       const { id, isTouched } = asked
       const text = excerptOf(e.answer)
+      asked.isRunning = false
 
       if (id !== undefined && !isTouched && e.reason === 'answer' && text !== '') {
         await touch($, [{ id, text }], 'agent')
@@ -599,16 +613,24 @@ export const register: Register = on => {
 
       spent.add(entry)
       drafts.delete(key)
-      void $.prompt
+      const prompt = title === undefined ? text : `[${title}] ${text}`
+      const remembered = remember(prompt, title === undefined ? undefined : key)
+      const entered = $.prompt
         .submit({
-          text: title === undefined ? text : `[${title}] ${text}`,
+          text: prompt,
           asUser: true,
           consent: title === undefined ? 'Wrote a thought in the Strands pane' : `Replied in the strand "${title}"`,
         })
         .catch(() => ({ drop: 'failed' }))
-        .then(({ drop }) => (drop === undefined ? undefined : giveBack(key, text)))
       await renew(key)
       await touch($, title === undefined ? [] : [{ id: key, text }], 'person')
+      void entered.then(({ drop }) => {
+        if (drop === undefined) return undefined
+        const at = waiting.indexOf(remembered)
+        if (at >= 0) waiting.splice(at, 1)
+
+        return giveBack(key, text)
+      })
     }
 
     const change = (id: string, to: Partial<Strand>) =>

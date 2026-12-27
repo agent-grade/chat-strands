@@ -1,0 +1,97 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+import { PANE, TOOL } from './kit'
+
+type Engine = Parameters<Parameters<typeof test>[1]>[0]
+type On = Parameters<Parameters<typeof test>[1]>[1]
+
+const ALPHA = { id: 'a', title: 'Alpha', note: 'set up' }
+const BETA = { id: 'b', title: 'Beta', note: 'set up' }
+
+// The conversation: every prompt enters, and the test says when a turn starts and how it ends.
+const talk = async ($: Engine, on: On, ...strands: object[]) => {
+  mock.clock(on)
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.tool.call({ tool: TOOL, strands: strands.length > 0 ? strands : [ALPHA, BETA] })
+}
+
+const start = ($: Engine, text: string) => $.turn.start({ text, turnId: 'turn' })
+
+const end = ($: Engine, answer: string) =>
+  $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId: 'turn', reason: 'answer' })
+
+const reply = async ($: Engine, id: string, text: string, isResolved = false) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: `open:${id}` })
+  const key = (await ui.findAll({ type: 'Input' })).map(one => one.key ?? '').find(one => one.startsWith(`reply:${id}`)) ?? ''
+  await ui.input({ key, text, ...(isResolved ? { kind: 'change' as const } : {}) })
+  if (isResolved) await ui.press({ key: `resolve:${id}` })
+  else await ui.press({ key: `open:${id}` })
+  await ui.unmount()
+}
+
+const logOf = async ($: Engine, id: string, isClosed = false) => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  if (isClosed) await ui.press({ key: 'history' })
+  await ui.press({ key: `open:${id}` })
+  const drawn = (await ui.findAll({ type: 'Svg' })).map(one => String(one.props.source)).join('')
+  await ui.press({ key: `open:${id}` })
+  if (isClosed) await ui.press({ key: 'history' })
+  await ui.unmount()
+
+  return [...drawn.matchAll(/<text class="fg log"[^>]*>([^<]*)<\/text>/g)].map(one => one[1])
+}
+
+test('an answer to several prompts at once goes to no strand, and the next one to its own again', async ($, on) => {
+  await talk($, on)
+  await $.prompt.submit({ text: 'what time is it?' })
+  await start($, 'what time is it?')
+  await reply($, 'a', 'one?')
+  await $.prompt.submit({ text: '[Beta] two?' })
+  await end($, 'Noon.')
+  await start($, '[Beta] two?')
+  await end($, 'Both answered.')
+  expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up', 'one?'], ['set up', 'two?']])
+
+  await reply($, 'a', 'three?')
+  await start($, '[Alpha] three?')
+  await end($, 'Three.')
+  expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'three?', 'Three.'])
+})
+
+test('a prompt that went into a running turn does not cost the next reply its answer', async ($, on) => {
+  await talk($, on)
+  await $.prompt.submit({ text: 'go on' })
+  await start($, 'go on')
+  await $.prompt.submit({ text: 'and mind the font' })
+  await end($, 'Done, font minded.')
+  await reply($, 'a', 'one?')
+  await start($, '[Alpha] one?')
+  await end($, 'One.')
+
+  expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'One.'])
+})
+
+test('a reply sent with Resolve gets its answer in the closed strand', async ($, on) => {
+  await talk($, on)
+  await reply($, 'a', 'ship it', true)
+  await start($, '[Alpha] ship it')
+  await end($, 'Shipped.')
+
+  expect(await logOf($, 'a', true)).toEqual(['set up', 'ship it', 'resolved', 'Shipped.'])
+})
+
+test('a reply finds its strand though it was renamed since, or shares its title', async ($, on) => {
+  await talk($, on, ALPHA, { ...BETA, title: 'Alpha' })
+  await reply($, 'b', 'one?')
+  await start($, '[Alpha] one?')
+  await end($, 'One.')
+  await reply($, 'b', 'two?')
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Gamma' }] })
+  await start($, '[Alpha] two?')
+  await end($, 'Two.')
+
+  expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up'], ['set up', 'one?', 'One.', 'two?', 'Two.']])
+})

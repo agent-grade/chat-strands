@@ -101,8 +101,9 @@ strands are gone after `/clear`, and when you resume the session later.
 <summary><b>What the agent is told</b></summary>
 
 - The tool's description asks for one strand per subject, and for the strands to
-  be right before the agent answers: a question it cannot go on without waits
-  on you, what you called finished is closed, a new subject has its strand.
+  be right before the agent answers: a question the task stops on, or a choice
+  it gave you, waits on you, and a mere offer does not; what you called finished
+  is closed, a new subject has its strand.
 - The tool takes a list of strands: `id`, `title`, a one-line `note`, the
   `handle` it already goes by (a PR or issue number), `waits`, `pull` (0 to 3)
   and `done`. A strand left out stays as it is.

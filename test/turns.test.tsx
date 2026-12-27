@@ -49,7 +49,7 @@ test('an answer to several prompts at once goes to no strand, and the next one t
   await $.prompt.submit({ text: 'what time is it?' })
   await start($, 'what time is it?')
   await reply($, 'a', 'one?')
-  await $.prompt.submit({ text: '[Beta] two?' })
+  await reply($, 'b', 'two?')
   await end($, 'Noon.')
   await start($, '[Beta] two?')
   await end($, 'Both answered.')
@@ -59,6 +59,21 @@ test('an answer to several prompts at once goes to no strand, and the next one t
   await start($, '[Alpha] three?')
   await end($, 'Three.')
   expect(await logOf($, 'a')).toEqual(['set up', 'one?', 'three?', 'Three.'])
+})
+
+test('a typed prompt that runs ahead of a reply queued from the pane leaves each its own answer', async ($, on) => {
+  await talk($, on)
+  await $.prompt.submit({ text: 'what time is it?' })
+  await start($, 'what time is it?')
+  await reply($, 'a', 'one?')
+  await $.prompt.submit({ text: '[Beta] two?' })
+  await end($, 'Noon.')
+  await start($, '[Beta] two?')
+  await end($, 'Two.')
+  await start($, '[Alpha] one?')
+  await end($, 'One.')
+
+  expect([await logOf($, 'a'), await logOf($, 'b')]).toEqual([['set up', 'one?', 'One.'], ['set up', 'two?', 'Two.']])
 })
 
 test('a slash command the model answers does not cost the next reply its answer', async ($, on) => {

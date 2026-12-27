@@ -270,7 +270,7 @@ const titleOf = (strands: Strand[]): string => {
   return waits === 0 ? 'Strands' : `Strands · ${waits} ${waits === 1 ? 'wait' : 'waits'}`
 }
 
-type Sent = { text: string; id?: string; isOver: boolean }
+type Sent = { text: string; id?: string; isFromPane: boolean; isOver: boolean }
 
 type Shown = { title?: string }
 
@@ -342,10 +342,10 @@ export const register: Register = on => {
   const asked: { id?: string; isTouched: boolean; isRunning: boolean } = { isTouched: false, isRunning: false }
   // The prompts sent and not yet seen to start a turn, each with the strand it replies in.
   const waiting: Sent[] = []
-  const remember = (text: string, id?: string): Sent => {
+  const remember = (text: string, id: string | undefined, isFromPane: boolean): Sent => {
     // With no turn running, what was sent over the last one went into it, or was dropped.
     if (!asked.isRunning) waiting.splice(0, waiting.length, ...waiting.filter(one => !one.isOver))
-    const one = { text, id, isOver: asked.isRunning }
+    const one = { text, id, isFromPane, isOver: asked.isRunning }
     waiting.push(one)
 
     return one
@@ -455,7 +455,7 @@ export const register: Register = on => {
     const at = await $.clock.now()
     const open = (await read($, list)).filter(one => !one.isDone)
     const replied = open.find(one => e.text.startsWith(`[${one.title}]`))
-    remember(e.text, replied?.id)
+    remember(e.text, replied?.id, false)
     const text = e.text.slice((replied?.title.length ?? 0) + 2).trim()
     if (replied !== undefined && text !== '') await touch($, [{ id: replied.id, text }], 'person')
 
@@ -491,10 +491,14 @@ export const register: Register = on => {
     return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
   })
 
-  // A turn names the last prompt it took. If it took more than one, its answer belongs to no one strand.
+  // A turn names the last prompt it took, and never takes a typed one together with one from the pane. If it took
+  // more than one, its answer belongs to no one strand. A typed one may run ahead of those from the pane.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      const taken = waiting.splice(0, waiting.findIndex(one => one.text === e.text) + 1)
+      const before = waiting.splice(0, waiting.findIndex(one => one.text === e.text) + 1)
+      const isFromPane = before.at(-1)?.isFromPane === true
+      const taken = before.filter(one => one.isFromPane === isFromPane)
+      if (!isFromPane) waiting.unshift(...before.filter(one => one.isFromPane))
       asked.id = taken.length === 1 ? taken[0]?.id : undefined
       asked.isTouched = false
       asked.isRunning = true
@@ -615,7 +619,7 @@ export const register: Register = on => {
       spent.add(entry)
       drafts.delete(key)
       const prompt = title === undefined ? text : `[${title}] ${text}`
-      const remembered = remember(prompt, title === undefined ? undefined : key)
+      const remembered = remember(prompt, title === undefined ? undefined : key, true)
       const entered = $.prompt
         .submit({
           text: prompt,

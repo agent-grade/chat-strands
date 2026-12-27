@@ -8,10 +8,7 @@ ones wait on you, and answer each where it sits.
 /plugin install strands --marketplace agent-grade/strands
 ```
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pane-dark.png">
-  <img src="docs/pane-light.png" width="600" alt="The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.">
-</picture>
+![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane.png)
 
 ## Install
 

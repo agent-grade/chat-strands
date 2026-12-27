@@ -68,10 +68,10 @@ agent keeps the list. It tells the agent which strands are open and what you did
 in the pane.
 
 Of the conversation, a strand's log keeps the start of your reply and, when the
-agent did not update the strand itself, the first line of its answer, which also
-becomes the strand's note: up to 90 characters each. All of it is kept in the
-running session only. The strands are gone after `/clear`, and when you resume
-the session later.
+agent answered only that and did not update the strand itself, the first line of
+its answer, which also becomes the strand's note: up to 90 characters each. All
+of it is kept in the running session only. The strands are gone after `/clear`,
+and when you resume the session later.
 
 <details>
 <summary><b>What the agent is told</b></summary>
@@ -115,8 +115,8 @@ older one it stays blank.
 
 - **`/strands` is unknown.** Check with `/plugin` that Chat Strands is installed
   and enabled, then start a new session.
-- **`/strands` opens something else.** Another plugin has that command. Disable
-  that plugin with `/plugin`, then start a new session.
+- **`/strands` opens something else, or a pane that stays empty.** Another plugin
+  has that command. Disable that plugin with `/plugin`, then start a new session.
 - **The pane is blank.** Claude Code is older than the versions named above.
 - **A strand is out of date.** The top of the pane says when any strand last
   changed, and each row when that strand did. Ask the agent to update it, or

@@ -67,11 +67,30 @@ test('words the conversation refused are back in their box, and go out when sent
   await ui.input({ key: 'reply:a', text: 'ship it' })
   expect(await valuesIn(ui)).toEqual(['ship it'])
   await ui.input({ key: 'new', text: 'and this' })
-  expect(await valuesIn(ui)).toEqual(['and this'])
+  expect(await valuesIn(ui)).toEqual(['ship it', 'and this'])
 
   await ui.input({ key: 'reply:a:2', text: 'ship it' })
   await ui.unmount()
   expect(sent).toEqual(['[Alpha] ship it'])
+})
+
+test('words given back stay in their box until the person edits them, and the log does not say they were sent', async ($, on) => {
+  mock.clock(on, { now: T })
+  hear(on, 1)
+  const redraw = (note: string) => $.tool.call({ tool: TOOL, strands: [{ id: 'b', title: 'Beta', note }] })
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'open:a' })
+  await ui.input({ key: 'reply:a', text: 'ship it' })
+  await redraw('one')
+  await redraw('two')
+  expect(await valuesIn(ui)).toEqual(['ship it'])
+  expect(await ui.find({ type: 'Text', text: 'ship it' })).toBeUndefined()
+
+  await ui.input({ key: 'reply:a:2', text: 'ship it now', kind: 'change' })
+  await redraw('three')
+  expect(await valuesIn(ui)).toEqual([])
+  await ui.unmount()
 })
 
 test('a reply refused as its strand resolves shows in the closed strand', async ($, on) => {

@@ -336,6 +336,7 @@ export const register: Register = on => {
   const drafts = new Map<string, string>()
   const sent = new Map<string, number>()
   const live = new Set<string>()
+  const edited = new Set<string>()
   const spent = new Set<string>()
   const day: { drawn?: string; timer?: { cancel: () => void } } = {}
   const pane: Shown = {}
@@ -593,8 +594,15 @@ export const register: Register = on => {
       return update($, drawn, n => n + 1)
     }
 
-    // Words the conversation did not take are back in their box, in sight.
+    // Words the conversation did not take are back in their box, in sight, and out of the log.
     const giveBack = async (key: string, text: string) => {
+      const said = cut(clean(text), TEXT_CHARS)
+      await update($, touches, now => {
+        const marks = now[key] ?? []
+        const at = marks.findLastIndex(one => one.by === 'person' && one.text === said)
+
+        return at < 0 ? now : { ...now, [key]: marks.toSpliced(at, 1) }
+      })
       drafts.set(key, [text, drafts.get(key) ?? ''].filter(one => one !== '').join(' '))
       const isClosed = (await update($, list, now => [...now])).some(one => one.id === key && one.isDone)
       if (isClosed) await update($, history, () => true)
@@ -657,10 +665,17 @@ export const register: Register = on => {
 
     const wasLive = new Set(live)
     live.clear()
+    // A box may be drawn twice in a moment: its words go with each drawing, until the person's own edit.
     const draftOf = (key: string, field: string) => {
+      const draft = drafts.get(key) ?? ''
       live.add(field)
+      if (!wasLive.has(field)) edited.delete(field)
 
-      return wasLive.has(field) ? undefined : (drafts.get(key) ?? '')
+      return edited.has(field) || (wasLive.has(field) && draft === '') ? undefined : draft
+    }
+    const edit = (key: string, field: string, value: string) => {
+      edited.add(field)
+      drafts.set(key, value)
     }
 
     const replyField = (strand: Strand) => fieldOf(strand.id, `reply:${strand.id}`)
@@ -672,7 +687,7 @@ export const register: Register = on => {
         placeholder="Reply in this strand"
         submitLabel="send"
         value={draftOf(strand.id, field)}
-        onInput={value => void drafts.set(strand.id, value)}
+        onInput={value => edit(strand.id, field, value)}
         onSubmit={value => void send(field, strand.id, strand.title, value)}
       />
     )
@@ -876,7 +891,7 @@ export const register: Register = on => {
             placeholder="A new thought, in no strand"
             submitLabel="send"
             value={draftOf(NEW, newField)}
-            onInput={value => void drafts.set(NEW, value)}
+            onInput={value => edit(NEW, newField, value)}
             onSubmit={value => void send(newField, NEW, undefined, value)}
           />
         </Box>

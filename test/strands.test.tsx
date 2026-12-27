@@ -1154,8 +1154,8 @@ test('the tool asks for short titles and notes', async ($, on) => {
   expect(told[0]).toMatch(/`waits` is true only when the person can act on it the moment they open the pane/)
   expect(told[0]).toMatch(/Judge every flag again with each update, and let the note name the act/)
   expect(told[0]).toMatch(/A task list or todo list shown under the message is not a strand/)
-  expect(told[0]).toMatch(/in a turn that is only talk, alone, before you answer/)
-  expect(told[0]).toMatch(/a question you end on sets `waits`, what the person called finished is `done`/)
+  expect(told[0]).toMatch(/else alone, before you answer; no call when no strand changes/)
+  expect(told[0]).toMatch(/a question only the person can answer sets `waits`, what they called finished is `done`/)
   expect(told[0]?.length).toBeLessThan(4096)
 })
 

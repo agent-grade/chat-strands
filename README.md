@@ -22,15 +22,17 @@ claude plugin install chat-strands --marketplace agent-grade/chat-strands
 In the desktop app: click + next to the prompt box, then Plugins, Add
 marketplace with `agent-grade/chat-strands`, then Add plugin.
 
-Then type `/strands` to open the pane, and ask the agent to keep it current.
-
 ## Use it
 
-Things to say to the agent:
+Type this in the chat:
 
-- "Open a strand for each thing we have going on."
-- "What waits on me? Mark those strands."
-- "Close the strands that are done, and tell me what is left."
+```
+/strands
+```
+
+The pane opens. From there the agent opens a strand for each subject, marks the
+ones that wait on you, and closes them when they are done. You answer in the
+pane.
 
 In the pane:
 
@@ -40,7 +42,11 @@ In the pane:
 - **Resolve** closes a strand and sends what is still in its reply box. **Pin**
   lifts one. The agent hears of both with your next prompt. Closed strands stay
   under **N closed**, with **Reopen**.
-- **The box at the bottom** sends a thought that belongs to no strand.
+- **The box at the bottom** sends a thought that belongs to no strand, such as
+  "We also need a licence for the font". The agent opens a strand for it.
+
+The chat still works as before. "What should I look at first?" gets an answer
+from the strands.
 
 How to read a row: a filled dot is something you said, a hollow one is the
 agent's. The three bars say how hard the strand pulls, from the agent's side.
@@ -58,6 +64,9 @@ with it.
 <details>
 <summary><b>What the agent is told, exactly</b></summary>
 
+- The tool's description asks for one strand per subject, and for the strands to
+  be right before the agent answers: a question it ends on waits on you, what
+  you called finished is closed.
 - The tool takes a list of strands: `id`, `title`, a one-line `note`, the
   `handle` it already goes by (a PR or issue number), `waits`, `pull` (0 to 3)
   and `done`. A strand left out stays as it is.
@@ -89,8 +98,6 @@ Code the extension at 2.1.299 or later.
 <details>
 <summary><b>Troubleshooting</b></summary>
 
-- **The pane stays empty.** Strands come from the agent. Ask it to open a strand
-  for each subject.
 - **`/strands` is unknown.** Check with `/plugin` that Chat Strands is installed
   and enabled, then start a new session.
 - **A strand is out of date.** The top of the pane says when it last changed. Ask

@@ -224,7 +224,7 @@ const movedOf = (at: number, today: number): string => {
 const lineOf = (strand: Strand, marks: Record<string, Touch[]>, today: number): string =>
   [
     `${strand.id}: "${strand.title}"${strand.handle === undefined ? '' : ` (${strand.handle})`}`,
-    strand.isWaiting ? 'waits on you' : '',
+    strand.isWaiting ? 'waits on the person' : '',
     `pull ${strand.pull}`,
     strand.note,
     lastAt(marks, strand.id) === 0 ? '' : movedOf(lastAt(marks, strand.id), today),

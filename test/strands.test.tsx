@@ -1573,7 +1573,7 @@ test('each prompt gives the agent the open strands by pull, each with its id, an
   await $.prompt.submit({ text: 'four' })
   await $.prompt.submit({ text: 'five' })
 
-  const pr = 'b: "PR 218" (#218) · waits on you · pull 2 · Approved; yours to merge · moved 08:00'
+  const pr = 'b: "PR 218" (#218) · waits on the person · pull 2 · Approved; yours to merge · moved 08:00'
 
   expect(told).toEqual([
     [`Open strands, by pull:\n${pr}\na: "Alpha" · pull 0 · set up · moved 08:00`],

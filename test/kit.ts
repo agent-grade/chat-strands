@@ -13,6 +13,6 @@ export const PANE = {
 } as const
 
 // The full name the engine makes of a tool's own.
-export const toolOf = (name: string) => `mcp__${PANE.plugin}__${name}`
+export const toolOf = <Name extends string>(name: Name) => `mcp__${PANE.plugin}__${name}` as const
 
 export const TOOL = toolOf('update')

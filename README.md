@@ -60,16 +60,42 @@ first; **Order by** changes that.
 
 ## What it does on your machine
 
-It talks to no server, and it reads and writes no files. It adds one
-command, `/strands`, and one tool, `mcp__chat-strands__update`, with which the
-agent keeps the list. It tells the agent which strands are open and what you did
-in the pane.
+It talks to no server, and it reads and writes no files. It adds one command,
+`/strands`, and one tool, `mcp__chat-strands__update`, with which the agent keeps
+the list. All it sends or adds goes into your own Claude Code conversation and
+nowhere else.
 
-Of the conversation, a strand's log keeps the start of your reply and, when the
-agent answered only that and did not update the strand itself, the first line of
-its answer, which also becomes the strand's note: up to 90 characters each. All
-of it is kept in the running session only. The strands are gone after `/clear`,
-and when you resume the session later.
+**What the pane sends as a prompt**, when you press Enter in a box, **Resolve**
+or **Reopen**:
+
+- from a strand's reply box, your words with the strand's title in brackets
+  before them: `[Release checklist] go with B`. **Resolve** and **Reopen** send
+  what is still in that box, in the same form;
+- from the box at the bottom, your words alone.
+
+The plugin adds nothing else to these prompts.
+
+**What it adds to a prompt you type in the chat**, as context for the agent, when
+there is something new to say:
+
+- the open strands, each with its note, and what you closed, reopened, pinned or
+  unpinned in the pane;
+- a strand that pulls and has not moved for two hours, with a request to update
+  or close it;
+- after a turn with two or more edits or subagent launches and no strand moved,
+  a request to open or update one.
+
+**Which tool calls it answers:** only those to its own tool. The answer says how
+many strands are open and closed, what you closed, reopened, pinned or unpinned
+in the pane, and which strands are pinned; a call that names no strand is
+refused. Every other tool call passes through unchanged. The plugin only counts
+the edits and subagent launches among them, for the request above.
+
+**What it keeps:** of the conversation, a strand's log keeps the start of your
+reply and, when the agent answered only that and did not update the strand
+itself, the first line of its answer, which also becomes the strand's note: up
+to 90 characters each. All of it is kept in the running session only. The
+strands are gone after `/clear`, and when you resume the session later.
 
 <details>
 <summary><b>What the agent is told</b></summary>
@@ -80,17 +106,9 @@ and when you resume the session later.
 - The tool takes a list of strands: `id`, `title`, a one-line `note`, the
   `handle` it already goes by (a PR or issue number), `waits`, `pull` (0 to 3)
   and `done`. A strand left out stays as it is.
-- The tool answers with how many strands are open and closed, what you closed,
-  reopened, pinned or unpinned in the pane, and which strands are pinned.
-  `/strands` answers "Strands pane opened."
-- A prompt you type in the chat carries, when there is something new to say:
-  - the open strands, and what you did in the pane;
-  - a strand that pulls and has not moved for two hours, with a request to update
-    or close it;
-  - after a turn with two or more edits or subagent launches and no strand moved,
-    a request to open or update one.
-- A reply from the pane carries the strand's title, in brackets, and your words.
-  Typed in the chat with that title, it goes to the strand as well.
+- `/strands` answers "Strands pane opened."
+- A prompt that opens with a strand's title in brackets is your reply in that
+  strand, also when you type it in the chat.
 
 </details>
 

@@ -11,7 +11,8 @@ const NEW = 'new'
 const DESCRIPTION = [
   'Keeps the Strands pane beside the chat current: one strand per subject this conversation holds.',
   'Call it when a subject opens, moves, starts or stops waiting on the person, and when it ends.',
-  'Send it in the same message as another tool call, never alone: a lone call costs a full round trip.',
+  'Send it in the same message as another tool call while the turn has one to make; in a turn that is only talk, alone, before you answer.',
+  'What your answer will leave behind goes in before it: a question you end on sets `waits`, what the person called finished is `done`, a new subject has its strand even if it is only talk.',
   'Each strand has a stable `id` (a short slug you choose once and reuse), a `title` and a `note`.',
   '`handle`: the short name the subject already goes by, if it has one ("PR 218", "#154"); leave it out otherwise.',
   '`title`: a noun phrase of two to four words naming the subject as a person would say it aloud ("The release checklist", "PR 218"); no verbs, no status.',

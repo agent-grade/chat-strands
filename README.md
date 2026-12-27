@@ -5,7 +5,7 @@ own reply box. A long session holds many subjects at once; here you see which
 ones wait on you, and answer each where it sits.
 
 ```
-/plugin install chat-strands --marketplace agent-grade/chat-strands
+/plugin install chat-strands --marketplace yurii-khi/chat-strands
 ```
 
 ![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane-light.png#gh-light-mode-only)
@@ -16,7 +16,7 @@ ones wait on you, and answer each where it sits.
 In a terminal session, type the line above at the prompt. From a shell:
 
 ```sh
-claude plugin install chat-strands --marketplace agent-grade/chat-strands
+claude plugin install chat-strands --marketplace yurii-khi/chat-strands
 ```
 
 The desktop app's local sessions and VS Code on the same computer then have it
@@ -143,7 +143,7 @@ older one it stays blank.
   new session after it. Installed from Anthropic's directory, it updates by
   itself.
 
-Something else: [open an issue](https://github.com/agent-grade/chat-strands/issues).
+Something else: [open an issue](https://github.com/yurii-khi/chat-strands/issues).
 
 </details>
 

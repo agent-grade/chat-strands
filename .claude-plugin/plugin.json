@@ -4,11 +4,11 @@
   "version": "0.3.17",
   "description": "A pane beside your Claude Code chat with one row per subject, each with its own reply box",
   "author": { "name": "Yurii Khiznichenko" },
-  "homepage": "https://github.com/agent-grade/chat-strands#readme",
-  "repository": "https://github.com/agent-grade/chat-strands",
-  "documentationUrl": "https://github.com/agent-grade/chat-strands#readme",
-  "supportUrl": "https://github.com/agent-grade/chat-strands/issues",
-  "privacyPolicyUrl": "https://github.com/agent-grade/chat-strands#what-it-does-on-your-machine",
+  "homepage": "https://github.com/yurii-khi/chat-strands#readme",
+  "repository": "https://github.com/yurii-khi/chat-strands",
+  "documentationUrl": "https://github.com/yurii-khi/chat-strands#readme",
+  "supportUrl": "https://github.com/yurii-khi/chat-strands/issues",
+  "privacyPolicyUrl": "https://github.com/yurii-khi/chat-strands#what-it-does-on-your-machine",
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

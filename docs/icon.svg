@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <title>Chat Strands</title>
-  <!-- A slack thread: the person (filled) to the agent (hollow) -->
   <rect width="1024" height="1024" fill="#b12f45"/>
   <path d="M232 302 C355 749 596 930 786 568" fill="none" stroke="#f3eee4" stroke-width="114"/>
   <circle cx="232" cy="302" r="124" fill="#f3eee4"/>

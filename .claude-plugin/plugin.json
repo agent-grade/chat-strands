@@ -2,10 +2,13 @@
   "name": "chat-strands",
   "displayName": "Chat Strands",
   "version": "0.3.16",
-  "description": "The conversation as strands: a pane with one reply box per subject",
+  "description": "A pane beside your Claude Code chat with one row per subject, each with its own reply box",
   "author": { "name": "Yurii Khiznichenko" },
   "homepage": "https://github.com/agent-grade/chat-strands#readme",
   "repository": "https://github.com/agent-grade/chat-strands",
+  "documentationUrl": "https://github.com/agent-grade/chat-strands#readme",
+  "supportUrl": "https://github.com/agent-grade/chat-strands/issues",
+  "privacyPolicyUrl": "https://github.com/agent-grade/chat-strands#what-it-does-on-your-machine",
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

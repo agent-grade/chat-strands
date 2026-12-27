@@ -20,9 +20,7 @@ claude plugin install chat-strands --marketplace agent-grade/chat-strands
 ```
 
 The desktop app's local sessions and VS Code on the same computer then have it
-too. To install it from VS Code instead, type `/plugins`, open the
-**Marketplaces** tab and enter `agent-grade/chat-strands`, then install it from
-the **Plugins** tab.
+too.
 
 ## Use it
 

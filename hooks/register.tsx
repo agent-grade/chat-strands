@@ -270,6 +270,10 @@ const titleOf = (strands: Strand[]): string => {
   return waits === 0 ? 'Strands' : `Strands · ${waits} ${waits === 1 ? 'wait' : 'waits'}`
 }
 
+// The open strand a prompt replies in: its title in brackets comes first, typed in the chat or sent from the pane.
+const repliedIn = async ($: Engine, text: string) =>
+  (await read($, list)).find(one => !one.isDone && text.startsWith(`[${one.title}]`))
+
 type Shown = { title?: string }
 
 const retitle = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, pane: Shown) => {
@@ -376,7 +380,6 @@ export const register: Register = on => {
   // A clear or a resume leaves this module running over a conversation that heard none of it.
   on('session.end', async ($, e, next) => {
     given.list = ''
-    asked.id = undefined
     reminded.clear()
     Object.assign(work, { calls: 0, isTracked: false, owed: 0 })
 
@@ -446,16 +449,9 @@ export const register: Register = on => {
     const told = await doneByPerson($)
     const at = await $.clock.now()
     const open = (await read($, list)).filter(one => !one.isDone)
-    const title = /^\[([^\]]+)\]/.exec(e.text)?.[1]
-    const replied = open.find(one => one.title === title)
-    const isPane = e.origin?.kind === 'plugin' && e.origin.name === 'chat-strands'
-
-    if (replied !== undefined) {
-      asked.id = replied.id
-      asked.isTouched = false
-      const text = e.text.slice(replied.title.length + 2).trim()
-      if (!isPane && text !== '') await touch($, [{ id: replied.id, text }], 'person')
-    }
+    const replied = await repliedIn($, e.text)
+    const text = e.text.slice((replied?.title.length ?? 0) + 2).trim()
+    if (replied !== undefined && text !== '') await touch($, [{ id: replied.id, text }], 'person')
 
     const marks = await read($, touches)
     open.sort(byPull(marks))
@@ -489,6 +485,17 @@ export const register: Register = on => {
     return context.length === 0 ? next(e) : next({ ...e, context: [...(e.context ?? []), ...context] })
   })
 
+  // The turn's own text says which strand it answers: a prompt sent over a running turn waits for its own,
+  // and one sent from the pane never passes this module's prompt.submit.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      asked.id = (await repliedIn($, e.text))?.id
+      asked.isTouched = false
+    }
+
+    return next(e)
+  })
+
   // An answer to a strand reply that never called the tool still reaches the strand.
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
@@ -497,8 +504,6 @@ export const register: Register = on => {
       work.isTracked = false
       const { id, isTouched } = asked
       const text = excerptOf(e.answer)
-      asked.id = undefined
-      asked.isTouched = false
 
       if (id !== undefined && !isTouched && e.reason === 'answer' && text !== '') {
         await touch($, [{ id, text }], 'agent')

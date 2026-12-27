@@ -1342,6 +1342,17 @@ test('the new-thought field ends the pane with room under it for its focus ring'
 const answered = (answer: string, reason: 'answer' | 'aborted' = 'answer') =>
   ({ answer, durationMs: 1, isAborted: reason === 'aborted', turnId: 'turn', reason }) as const
 
+const turns = (on: Parameters<Parameters<typeof test>[1]>[1]) => {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+}
+
+// A prompt typed in the chat, and the turn it starts.
+const typed = async ($: Parameters<Parameters<typeof test>[1]>[0], text: string) => {
+  await $.prompt.submit({ text })
+  await $.turn.start({ text, turnId: 'turn' })
+}
+
 const alphaIn = async ($: Parameters<Parameters<typeof test>[1]>[0]) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'open:a' })
@@ -1356,9 +1367,9 @@ const alphaIn = async ($: Parameters<Parameters<typeof test>[1]>[0]) => {
 test('an answer to a strand reply that never called the tool is logged in the strand as the agent, and becomes its note', async ($, on) => {
   mock.clock(on)
   on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
+  turns(on)
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
-  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await typed($, '[Alpha] which branch?')
   await $.turn.complete(answered('\n**The `dev` branch**, since 0.2.0.\nMore below.'))
 
   const { log, who, alt } = await alphaIn($)
@@ -1368,12 +1379,35 @@ test('an answer to a strand reply that never called the tool is logged in the st
   expect(alt).toContain('1 by you, The dev branch, since 0.2.0.,')
 })
 
+test('an answer to a reply sent from the pane is logged too, and only its own, though another turn was running', async ($, on) => {
+  mock.clock(on)
+  const sent: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+
+    return { text: e.text }
+  })
+  turns(on)
+  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
+  await typed($, 'what time is it?')
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'open:a' })
+  await ui.input({ key: 'reply:a', text: 'which branch?' })
+  await ui.press({ key: 'open:a' })
+  await ui.unmount()
+  await $.turn.complete(answered('Noon.'))
+  await $.turn.start({ text: sent[1] ?? '', turnId: 'turn' })
+  await $.turn.complete(answered('The dev branch.'))
+
+  expect((await alphaIn($)).log).toEqual(['set up', 'which branch?', 'The dev branch.'])
+})
+
 test('a strand reply whose turn moved the strand with the tool adds nothing more', async ($, on) => {
   mock.clock(on)
   on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
+  turns(on)
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
-  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await typed($, '[Alpha] which branch?')
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', note: 'dev, from now on' }] })
   await $.turn.complete(answered('The dev branch.'))
 
@@ -1383,13 +1417,13 @@ test('a strand reply whose turn moved the strand with the tool adds nothing more
 test('a prompt outside any strand, or an interrupted strand turn, logs nothing, and nothing carries to the next turn', async ($, on) => {
   mock.clock(on)
   on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
+  turns(on)
   await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
-  await $.prompt.submit({ text: 'what time is it?' })
+  await typed($, 'what time is it?')
   await $.turn.complete(answered('Noon.'))
-  await $.prompt.submit({ text: '[Alpha] which branch?' })
+  await typed($, '[Alpha] which branch?')
   await $.turn.complete(answered('The dev', 'aborted'))
-  await $.prompt.submit({ text: 'and now?' })
+  await typed($, 'and now?')
   await $.turn.complete(answered('Still noon.'))
 
   expect((await alphaIn($)).log).toEqual(['set up', 'which branch?'])
@@ -1446,7 +1480,7 @@ test('a turn of untracked edits or subagents is named on the next prompt, once; 
     return { text: e.text }
   })
   for (const tool of ['Bash', 'Read', 'Edit', 'Write', 'NotebookEdit', 'Agent']) on('tool.call', { tool }, () => ({ result: 'ok' }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
+  turns(on)
   const run = async (...tools: string[]) => {
     for (const tool of tools) await $.tool.call({ tool } as Parameters<typeof $.tool.call>[0])
   }
@@ -1486,7 +1520,7 @@ test('a call to the strands tool before the next prompt settles the reminder it 
     return { text: e.text }
   })
   on('tool.call', { tool: 'Edit' }, () => ({ result: 'ok' }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
+  turns(on)
 
   await $.prompt.submit({ text: 'untracked' })
   for (let call = 0; call < 2; call += 1) await $.tool.call({ tool: 'Edit', file_path: 'a.md', old_string: 'a', new_string: 'b' })
@@ -1552,13 +1586,4 @@ test('a strand reply typed in the chat is logged as the person once, as a reply 
 
   expect(log).toEqual(['set up', 'typed here', 'sent from the pane'])
   expect(who).toEqual(['muted ME', 'c YOU', 'c YOU'])
-})
-
-test('a prompt the pane itself sent is not logged a second time', async ($, on) => {
-  mock.clock(on)
-  on('prompt.submit', (_, e) => ({ text: e.text }))
-  await $.tool.call({ tool: TOOL, strands: [{ id: 'a', title: 'Alpha', note: 'set up' }] })
-  await $.prompt.submit({ text: '[Alpha] from the pane', origin: { kind: 'plugin', name: PANE.plugin } })
-
-  expect((await alphaIn($)).log).toEqual(['set up'])
 })

@@ -1159,6 +1159,21 @@ test('the tool asks for short titles and notes', async ($, on) => {
   expect(told[0]?.length).toBeLessThan(4096)
 })
 
+test('another plugin that holds /strands costs the command, not the tool', async ($, on) => {
+  const names: string[] = []
+  on('command.register', () => ({ deny: '"/strands" is taken' }))
+  on('tool.register', (_, e) => {
+    names.push(toolOf(e.name))
+
+    return { value: { tool: toolOf(e.name) } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  expect(names).toEqual([TOOL])
+})
+
 test('a call with no strands is refused', async ($, on) => {
   mock.clock(on)
   const answer = await $.tool.call({ tool: TOOL, strands: 'none' })

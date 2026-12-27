@@ -355,10 +355,6 @@ export const register: Register = on => {
   }
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: 'strands',
-      description: 'Show the conversation as strands in a pane',
-    })
     await $.tool.register({
       name: 'update',
       description: DESCRIPTION,
@@ -373,6 +369,10 @@ export const register: Register = on => {
       const today = new Date(await $.clock.now()).toDateString()
       if (day.drawn !== undefined && day.drawn !== today) await update($, drawn, n => n + 1)
     })
+    // Refused when another plugin holds the name; the strands go on without it.
+    await $.command
+      .register({ name: 'strands', description: 'Show the conversation as strands in a pane' })
+      .catch(() => undefined)
 
     return next(e)
   })

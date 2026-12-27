@@ -8,7 +8,8 @@ ones wait on you, and answer each where it sits.
 /plugin install strands --marketplace agent-grade/strands
 ```
 
-![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane.png)
+![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane-light.png#gh-light-mode-only)
+![The Strands pane: four open strands, two of them waiting on you. The first is open and shows its log, a reply box, Resolve and Pin.](docs/pane-dark.png#gh-dark-mode-only)
 
 ## Install
 
@@ -43,7 +44,8 @@ In the pane:
 
 How to read a row: a filled dot is something you said, a hollow one is the
 agent's. The three bars say how hard the strand pulls, from the agent's side.
-Strands that wait on you come first.
+Strands that wait on you come first. A hatched stretch is from before the
+conversation was compacted: the agent has it only as a summary.
 
 ## What it does on your machine
 

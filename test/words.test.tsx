@@ -161,7 +161,7 @@ test('past midnight a time of the day before reads as its date, though nothing m
   expect(told[0]).toContain('"Alpha" since 12-08')
 })
 
-test('a cleared conversation hears of the open strands again, and owes nothing from before', async ($, on) => {
+test('what the last conversation was told or owes ends with it', async ($, on) => {
   mock.clock(on, { now: T })
   const { told } = hear(on)
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))

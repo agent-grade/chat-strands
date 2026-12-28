@@ -285,6 +285,15 @@ test('words left alone in an open card hold the order once, and hold it again on
   await ui.unmount()
 })
 
+test('a box of blanks holds nothing', async ($, on) => {
+  const { ui, update, order, fold } = await lineUp($, on)
+  await fold('c')
+  await ui.input({ key: 'reply:c', text: '  ', kind: 'change' })
+  await update({ id: 'a', note: 'moved' })
+  expect(await order()).toBe('a c b')
+  await ui.unmount()
+})
+
 test('a card open under the keyboard holds the order until the keyboard has left the pane', async ($, on) => {
   const { ui, update, order, fold, send, keyboard } = await lineUp($, on)
   keyboard.isInPane = true

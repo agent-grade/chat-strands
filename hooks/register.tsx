@@ -239,7 +239,7 @@ type Boxes = { drafts: Map<string, string>; typed: Set<string> }
 
 // The cards under the person's hand: open, and with the keyboard in the pane or fresh words not sent.
 const heldOf = (ids: string[], openedIds: string[], { drafts, typed }: Boxes, hasKeyboard: boolean): string[] =>
-  ids.filter(id => openedIds.includes(id) && (hasKeyboard || (typed.has(id) && (drafts.get(id) ?? '') !== '')))
+  ids.filter(id => openedIds.includes(id) && (hasKeyboard || (typed.has(id) && (drafts.get(id) ?? '').trim() !== '')))
 
 // The strands that have a place keep it; one without enters below the one it follows in the sort, and below the held cards.
 const placed = (strands: Strand[], sorted: Strand[], ids: string[], held: string[]): Strand[] => {

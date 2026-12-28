@@ -55,12 +55,15 @@ In the pane:
 How to read a row: on the timeline, a filled dot is something you said, a hollow
 one is the agent's. The three bars say how hard the strand pulls, from the
 agent's side. A hatched stretch is from before the conversation was compacted:
-the agent has it only as a summary. By default, strands that wait on you come
-first; **Order by** changes that. Your reply never moves a card: the order is
-taken again when the agent's turn ends. An open card holds it while the keyboard
-is in the pane, and for one more turn when you typed in it and did not send. A
-strand that opens meanwhile enters below that card, and one that closes keeps
-its slot.
+the agent has it only as a summary.
+
+By default, strands that wait on you come first; **Order by** changes that. Your
+reply never moves an open strand: the order is taken again when the agent's turn
+ends and no reply from the pane is still in the queue. Two things put that off
+while a card is open: the keyboard being in the pane, and words you typed in the
+card and did not send, though these only once, until you type there again. A
+strand that opens meanwhile enters below the open card, and one that closes keeps
+its slot. **Pin**, **Order by** and `/strands` take the order again at once.
 
 ## What it does on your machine
 

@@ -234,15 +234,13 @@ const sortedOpen = (strands: Strand[], marks: Record<string, Touch[]>, by: Order
   return open.sort(byPull(marks))
 }
 
-// The open cards under the person's hand: words not sent in them, or the keyboard in the pane.
-const heldOf = (strands: Strand[], openedIds: string[], drafts: Map<string, string>, hasKeyboard: boolean): string[] =>
-  strands
-    .filter(one => !one.isDone && openedIds.includes(one.id) && (hasKeyboard || (drafts.get(one.id) ?? '') !== ''))
-    .map(one => one.id)
+// The cards under the person's hand: open, with words not sent, or with the keyboard in the pane.
+const heldOf = (ids: string[], openedIds: string[], drafts: Map<string, string>, hasKeyboard: boolean): string[] =>
+  ids.filter(id => openedIds.includes(id) && (hasKeyboard || (drafts.get(id) ?? '') !== ''))
 
 // The strands that have a place keep it; one without enters below the one it follows in the sort, and below the held cards.
-const placed = (sorted: Strand[], ids: string[], held: string[]): Strand[] => {
-  const next = ids.flatMap(id => sorted.filter(one => one.id === id))
+const placed = (strands: Strand[], sorted: Strand[], ids: string[], held: string[]): Strand[] => {
+  const next = ids.flatMap(id => strands.filter(one => one.id === id))
   const floor = next.findLastIndex(one => held.includes(one.id)) + 1
   sorted.forEach((one, at) => {
     const below = at === 0 ? 0 : next.indexOf(sorted[at - 1] as Strand) + 1
@@ -252,30 +250,36 @@ const placed = (sorted: Strand[], ids: string[], held: string[]): Strand[] => {
   return next
 }
 
-const sortedNow = async ($: Engine): Promise<Strand[]> =>
-  sortedOpen(await read($, list), await read($, touches), await read($, order))
-
 const heldNow = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>): Promise<string[]> => {
   const panes = await $.ui.panes().catch(() => [])
 
-  return heldOf(await read($, list), await read($, opened), drafts, panes.some(one => one.id === PANE && one.isFocused))
+  return heldOf(await read($, places), await read($, opened), drafts, panes.some(one => one.id === PANE && one.isFocused))
 }
 
-// A new or reopened strand gets its place and a closed one loses it; no other moves.
-const enter = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
-  const sorted = await sortedNow($)
-  const held = await heldNow($, drafts)
-  await update($, places, now => placed(sorted, now, held).map(one => one.id))
+// A strand that leaves the list folds.
+const arrange = async ($: Engine, next: (now: string[]) => string[]) => {
+  const before = await read($, places)
+  const after = await update($, places, next)
+  await update($, opened, now => now.filter(id => !before.includes(id) || after.includes(id)))
+}
+
+// A new or reopened strand gets its place and a closed one loses it, at the next settle if a card is held; no other moves.
+const enter = async ($: Engine, held: string[]) => {
+  const strands = await read($, list)
+  const sorted = sortedOpen(strands, await read($, touches), await read($, order))
+  await arrange($, now =>
+    placed(strands, sorted, now, held).filter(one => !one.isDone || held.length > 0).map(one => one.id),
+  )
 }
 
 // The pane takes the sort's order again.
 const settle = async ($: Engine) => {
-  const sorted = await sortedNow($)
-  await update($, places, () => sorted.map(one => one.id))
+  const sorted = sortedOpen(await read($, list), await read($, touches), await read($, order))
+  await arrange($, () => sorted.map(one => one.id))
 }
 
-// The same, but a held card leaves it to the next time: one that moves drops the keyboard, and the next words would land
-// in the chat.
+// The same, but a held card leaves it to the next time: with a change above it, or a move of its own, it drops the
+// keyboard, and the next words would land in the chat.
 const settleUnlessHeld = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
   if ((await heldNow($, drafts)).length === 0) await settle($)
 }
@@ -497,11 +501,9 @@ export const register: Register = on => {
     work.isTracked = true
     work.owed = 0
     if (changes.some(change => change.id === asked.id)) asked.isTouched = true
-    const closing = changes.filter(change => change.isDone === true).map(change => change.id)
-    await update($, opened, now => now.filter(id => !closing.includes(id)))
     await touch($, moved, 'agent')
     await backfill($)
-    await enter($, drafts)
+    await enter($, await heldNow($, drafts))
     if (!isTurnDue()) await settleUnlessHeld($, drafts)
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
@@ -641,11 +643,13 @@ export const register: Register = on => {
     const startOf = (one: Strand) => startAt(marks, one.id)
     const lastOf = (one: Strand) => lastAt(marks, one.id)
     const openedIds = await read($, opened)
-    const held = heldOf(strands, openedIds, drafts, e.props.isFocused)
-    const open = placed(sortedOpen(strands, marks, sortBy), await read($, places), held)
+    const ids = await read($, places)
+    const held = heldOf(ids, openedIds, drafts, e.props.isFocused)
+    const open = sortedOpen(strands, marks, sortBy)
+    const listed = placed(strands, open, ids, held)
     const isHistory = await read($, history)
-    const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
-    const cards = [...open, ...(isHistory ? gone : [])]
+    const gone = strands.filter(one => one.isDone && !listed.includes(one)).sort((a, b) => lastOf(b) - lastOf(a))
+    const cards = [...listed, ...(isHistory ? gone : [])]
     const shown = new Set(openedIds.filter(id => cards.some(one => one.id === id)))
     const from = Math.min(...cards.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
@@ -746,33 +750,7 @@ export const register: Register = on => {
       />
     )
 
-    const actions = (strand: Strand, field = replyField(strand)) => strand.isDone ? [
-      <Button
-        key={`reopen:${strand.id}`}
-        label="Reopen"
-        onPress={async () => {
-          void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
-          await change(strand.id, { isDone: false })
-          await enter($, drafts)
-          await queue($, strand.id, false)
-          await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
-          await retitle($, pane)
-        }}
-      />,
-    ] : [
-      <Button
-        key={`resolve:${strand.id}`}
-        label="Resolve"
-        onPress={async () => {
-          await update($, opened, now => now.filter(one => one !== strand.id))
-          await change(strand.id, { isDone: true })
-          await enter($, drafts)
-          await queue($, strand.id, true)
-          await send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
-          await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
-          await retitle($, pane)
-        }}
-      />,
+    const pin = (strand: Strand) => (
       <Button
         key={`pin:${strand.id}`}
         label={strand.isPinned ? 'Unpin' : 'Pin'}
@@ -784,7 +762,38 @@ export const register: Register = on => {
           await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
           await settle($)
         }}
+      />
+    )
+
+    // A closed card still in the list keeps as many controls as it had, for the keyboard's sake.
+    const actions = (strand: Strand, field = replyField(strand)) => strand.isDone ? [
+      <Button
+        key={`reopen:${strand.id}`}
+        label="Reopen"
+        onPress={async () => {
+          void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
+          await change(strand.id, { isDone: false })
+          await enter($, held)
+          await queue($, strand.id, false)
+          await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
+          await retitle($, pane)
+        }}
       />,
+      ...(ids.includes(strand.id) ? [pin(strand)] : []),
+    ] : [
+      <Button
+        key={`resolve:${strand.id}`}
+        label="Resolve"
+        onPress={async () => {
+          await change(strand.id, { isDone: true })
+          await arrange($, now => now.filter(one => one !== strand.id))
+          await queue($, strand.id, true)
+          await send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
+          await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
+          await retitle($, pane)
+        }}
+      />,
+      pin(strand),
     ]
 
     // The row's cells, a gap between each: the time shows only if the whole title still fits beside it.
@@ -904,7 +913,7 @@ export const register: Register = on => {
           {Svg === undefined ? <Text dimColor>{count}</Text> : picture(header(count, width, updated, today), [count, stamp].filter(Boolean).join(' · '))}
           {Svg === undefined && stamp !== '' && <Text dimColor>{stamp}</Text>}
         </Box>
-        {open.length > 0 && (
+        {listed.length > 0 && (
           <Box gap={1} paddingLeft={indent} alignItems="center">
             <Text dimColor>Order by</Text>
             <Select
@@ -924,7 +933,7 @@ export const register: Register = on => {
         {Svg !== undefined && cards.length > 0 && (
           <Box>{picture(axis(from, latest, width, today), rangeOf(from, latest, today))}</Box>
         )}
-        <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{open.map(Svg === undefined ? row : cardOf)}</Box>
+        <Box flexDirection="column" gap={isFlow ? 1 : undefined}>{listed.map(Svg === undefined ? row : cardOf)}</Box>
         {gone.length > 0 && (
           <Box key="history-row" paddingLeft={indent}>
             <Button

@@ -297,6 +297,36 @@ test('a strand that opens while the person types enters below the open card, and
   await ui.unmount()
 })
 
+test('a strand that closes while the person types keeps its slot, its controls and their words until the next settle', async ($, on) => {
+  const { ui, update, order, fold, keyboard } = await lineUp($, on)
+  const controls = async () => (await Promise.all(['Input', 'Button', 'Select'].map(type => ui.findAll({ type })))).flat().length
+  await update({ id: 'z', title: 'Z', done: true })
+  await ui.press({ key: 'history' })
+  await $.prompt.submit({ text: 'go on' })
+  await start($, 'go on')
+  await fold('c')
+  await fold('b')
+  await ui.input({ key: 'reply:b', text: 'half', kind: 'change' })
+  const before = await controls()
+  await update({ id: 'c', done: true })
+  expect(await order()).toBe('c b a z')
+  expect(await ui.find({ key: 'reopen:c' })).toBeDefined()
+  expect(await controls()).toBe(before)
+  await update({ id: 'b', done: true }, { id: 'a', done: true })
+  expect((await ui.find({ key: 'reply:b' }))?.props.value).toBe('half')
+  expect(await controls()).toBe(before)
+
+  keyboard.isInPane = true
+  await ui.input({ key: 'reply:b', text: '', kind: 'change' })
+  await end($, 'Done.')
+  expect(await order()).toBe('c b a z')
+  keyboard.isInPane = false
+  await update({ id: 'a', done: false })
+  expect(await order()).toBe('a b c z')
+  expect(await ui.find({ key: 'reply:b' })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a reply queued behind a running turn holds the order until its own turn has ended', async ($, on) => {
   const { ui, order, fold, send } = await lineUp($, on)
   await $.prompt.submit({ text: 'what time is it?' })

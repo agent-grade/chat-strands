@@ -297,6 +297,25 @@ test('a strand that opens while the person types enters below the open card, and
   await ui.unmount()
 })
 
+test('a frame drawn before a new strand has its place shows it below the held card too', async ($, on) => {
+  const frames: string[] = []
+  const seen: { order?: () => Promise<string> } = {}
+  on('state.set', { plugin: 'chat-strands', key: 'places' }, async (_, e, next) => {
+    if (seen.order !== undefined) frames.push(await seen.order())
+
+    return next(e)
+  })
+  const { ui, update, order, fold } = await lineUp($, on)
+  await $.prompt.submit({ text: 'go on' })
+  await start($, 'go on')
+  await fold('b')
+  await ui.input({ key: 'reply:b', text: 'half', kind: 'change' })
+  seen.order = order
+  await update({ id: 'd', title: 'D', note: 'set up', pull: 3 })
+  expect(frames).toEqual(['c b d a'])
+  await ui.unmount()
+})
+
 test('a strand that closes while the person types keeps its slot, its controls and their words until the next settle', async ($, on) => {
   const { ui, update, order, fold, keyboard } = await lineUp($, on)
   const controls = async () => (await Promise.all(['Input', 'Button', 'Select'].map(type => ui.findAll({ type })))).flat().length

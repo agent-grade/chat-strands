@@ -250,12 +250,6 @@ const placed = (strands: Strand[], sorted: Strand[], ids: string[], held: string
   return next
 }
 
-const heldNow = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>): Promise<string[]> => {
-  const panes = await $.ui.panes().catch(() => [])
-
-  return heldOf(await read($, places), await read($, opened), drafts, panes.some(one => one.id === PANE && one.isFocused))
-}
-
 // A strand that leaves the list folds.
 const arrange = async ($: Engine, next: (now: string[]) => string[]) => {
   const before = await read($, places)
@@ -278,10 +272,12 @@ const settle = async ($: Engine) => {
   await arrange($, () => sorted.map(one => one.id))
 }
 
-// The same, but a held card leaves it to the next time: with a change above it, or a move of its own, it drops the
-// keyboard, and the next words would land in the chat.
-const settleUnlessHeld = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
-  if ((await heldNow($, drafts)).length === 0) await settle($)
+// Settles if it is time to, but a held card leaves that to the next time: with a change above it, or a move of its own, it
+// drops the keyboard, and the next words would land in the chat.
+const tidy = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>, isTime: boolean) => {
+  const panes = await $.ui.panes().catch(() => [])
+  const held = heldOf(await read($, places), await read($, opened), drafts, panes.some(one => one.isFocused))
+  await (isTime && held.length === 0 ? settle($) : enter($, held))
 }
 
 const movedOf = (at: number, today: number): string => {
@@ -503,8 +499,7 @@ export const register: Register = on => {
     if (changes.some(change => change.id === asked.id)) asked.isTouched = true
     await touch($, moved, 'agent')
     await backfill($)
-    await enter($, await heldNow($, drafts))
-    if (!isTurnDue()) await settleUnlessHeld($, drafts)
+    await tidy($, drafts, !isTurnDue())
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
@@ -603,7 +598,7 @@ export const register: Register = on => {
         await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
-      if (!isTurnDue()) await settleUnlessHeld($, drafts)
+      await tidy($, drafts, !isTurnDue())
     }
 
     return next(e)

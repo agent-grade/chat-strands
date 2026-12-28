@@ -451,6 +451,8 @@ export const register: Register = on => {
       isDeferred: false,
     })
     await backfill($)
+    // Strands from before the pane kept an order of its own have no places yet.
+    await enter($, [])
     const strands = await read($, list)
     await update($, opened, now => now.filter(id => !strands.some(one => one.id === id && one.isDone)))
     day.timer?.cancel()

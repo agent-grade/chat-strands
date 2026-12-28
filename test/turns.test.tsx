@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { PANE, TOOL } from './kit'
+import { PANE, TOOL, toolOf } from './kit'
 
 type Engine = Parameters<Parameters<typeof test>[1]>[0]
 type On = Parameters<Parameters<typeof test>[1]>[1]
@@ -224,6 +224,37 @@ test('a reply moves no card until the turn it starts has ended', async ($, on) =
   expect(await order()).toBe('c b a')
   await end($, 'Done.')
   expect(await order()).toBe('a b c')
+  await ui.unmount()
+})
+
+test('strands from before the pane kept an order do not move on the first reply either', async ($, on) => {
+  const older: Record<string, unknown> = {
+    list: { shape: 'strands-1', value: ['a', 'b'].map(id => ({ id, title: id, note: '', pull: 1, isWaiting: false, isDone: false, isPinned: false })) },
+    touches: { shape: 'touches-1', value: { a: [{ at: 1000, by: 'agent' }], b: [{ at: 2000, by: 'agent' }] } },
+  }
+  mock.clock(on, { now: 9000 })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('command.register', () => ({ value: { command: 'strands' } }))
+  on('tool.register', (_, e) => ({ value: { tool: toolOf(e.name) } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('state.get', async (_, e, next) => {
+    const stored = await next(e)
+    const value = older[e.key]
+
+    return stored.value?.value === undefined && value !== undefined
+      ? { value: { value, version: stored.value?.version ?? 0 } }
+      : stored
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const order = async () =>
+    (await ui.findAll({ type: 'Button' })).flatMap(one => (one.key?.startsWith('open:') ? one.key.slice(5) : [])).join(' ')
+  expect(await order()).toBe('b a')
+  await ui.press({ key: 'open:a' })
+  await ui.input({ key: 'reply:a', text: 'go on' })
+  await ui.press({ key: 'open:a' })
+  expect(await order()).toBe('b a')
   await ui.unmount()
 })
 

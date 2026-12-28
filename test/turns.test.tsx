@@ -189,6 +189,8 @@ const lineUp = async ($: Engine, on: On) => {
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
+  const keyboard = { isInPane: false }
+  on('ui.panes', () => ({ value: [{ id: 'Strands', title: 'Strands', isShown: true, isFocused: keyboard.isInPane, isPlaced: true }] }))
   const update = async (...strands: object[]) => {
     await clock.advance(1000)
     await $.tool.call({ tool: TOOL, strands })
@@ -203,7 +205,7 @@ const lineUp = async ($: Engine, on: On) => {
     await ui.input({ key: `reply:${id}`, text })
   }
 
-  return { ui, update, order, fold, send }
+  return { ui, update, order, fold, send, keyboard }
 }
 
 test('a reply moves no card until the turn it starts has ended', async ($, on) => {
@@ -225,35 +227,53 @@ test('a reply moves no card until the turn it starts has ended', async ($, on) =
   await ui.unmount()
 })
 
-test('an open card holds the order past the turn, until it is folded', async ($, on) => {
+test('an open card moves with its strand when the turn ends, and stays open', async ($, on) => {
   const { ui, order, fold, send } = await lineUp($, on)
   await fold('a')
   await send('a', 'go on')
   await start($, '[A] go on')
-  await end($, 'Done.')
   expect(await order()).toBe('c b a')
-  await fold('a')
+  await end($, 'Done.')
   expect(await order()).toBe('a c b')
-
-  await $.prompt.submit({ text: '[B] and you?' })
-  await fold('c')
-  await fold('c')
-  expect(await order()).toBe('a c b')
+  expect(await ui.find({ key: 'reply:a:1' })).toBeDefined()
   await ui.unmount()
 })
 
-test('folding a card after a reply moves nothing, though the last turn left the order to settle', async ($, on) => {
-  const { ui, order, fold, send } = await lineUp($, on)
+test('words not sent yet in an open card hold the order, and neither deleting them nor folding the card moves one', async ($, on) => {
+  const { ui, update, order, fold, send } = await lineUp($, on)
+  const type = (text: string) => ui.input({ key: 'reply:a:1', text, kind: 'change' })
+  await fold('a')
+  await send('a', 'go on')
+  await start($, '[A] go on')
+  await type('and al')
+  await end($, 'Done.')
+  await update({ id: 'b', note: 'moved' })
+  expect(await order()).toBe('c b a')
+  expect((await ui.find({ key: 'reply:a:1' }))?.props.value).toBe('and al')
+  await type('')
+  expect(await order()).toBe('c b a')
+  await type('and also')
+  await fold('a')
+  expect(await order()).toBe('c b a')
+
+  await update({ id: 'c', note: 'still set up' })
+  expect(await order()).toBe('c b a')
+  await update({ id: 'b', note: 'moved again' })
+  expect(await order()).toBe('b c a')
+  await ui.unmount()
+})
+
+test('a card open under the keyboard holds the order until the keyboard has left the pane', async ($, on) => {
+  const { ui, update, order, fold, send, keyboard } = await lineUp($, on)
+  keyboard.isInPane = true
   await fold('a')
   await send('a', 'go on')
   await start($, '[A] go on')
   await end($, 'Done.')
-  await ui.input({ key: 'reply:a:1', text: 'and on' })
-  await fold('a')
   expect(await order()).toBe('c b a')
-  await start($, '[A] and on')
-  await end($, 'Done again.')
-  expect(await order()).toBe('a c b')
+  keyboard.isInPane = false
+  await update({ id: 'b', note: 'moved' })
+  expect(await order()).toBe('b a c')
   await ui.unmount()
 })
 
@@ -318,14 +338,10 @@ test('in a turn a new strand enters at its place, a closed one leaves, and no ot
   await ui.unmount()
 })
 
-test('an update outside a turn orders the cards at once, unless one is open', async ($, on) => {
+test('an update outside a turn orders the cards at once, with a card open too', async ($, on) => {
   const { ui, update, order, fold } = await lineUp($, on)
+  await fold('b')
   await update({ id: 'a', note: 'moved' })
   expect(await order()).toBe('a c b')
-  await fold('b')
-  await update({ id: 'c', note: 'moved' })
-  expect(await order()).toBe('a c b')
-  await fold('b')
-  expect(await order()).toBe('c a b')
   await ui.unmount()
 })

@@ -253,21 +253,22 @@ const enter = async ($: Engine) => {
   await update($, places, now => placed(sorted, now).map(one => one.id))
 }
 
-type Settling = { isDue: boolean }
-
 // The pane takes the sort's order again.
-const settle = async ($: Engine, settling: Settling) => {
-  settling.isDue = false
+const settle = async ($: Engine) => {
   const sorted = await sortedNow($)
   await update($, places, () => sorted.map(one => one.id))
 }
 
-// The same, but not under the person's hand: with a turn to come or a card open it stays due.
-const settleWhenFree = async ($: Engine, settling: Settling, isTurnDue: boolean) => {
-  settling.isDue = true
+// The same, but never under the person's hand: an open card with words not sent, or with the keyboard in the pane, leaves
+// it to the next time. A card that moves drops the keyboard, and the next words would land in the chat.
+const settleUnlessTyping = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
   const openedIds = await read($, opened)
-  const isCardOpen = (await read($, list)).some(one => !one.isDone && openedIds.includes(one.id))
-  if (!isTurnDue && !isCardOpen) await settle($, settling)
+  const panes = await $.ui.panes().catch(() => [])
+  const hasKeyboard = panes.some(one => one.id === PANE && one.isFocused)
+  const isTyping = (await read($, list)).some(
+    one => !one.isDone && openedIds.includes(one.id) && (hasKeyboard || (drafts.get(one.id) ?? '') !== ''),
+  )
+  if (!isTyping) await settle($)
 }
 
 const movedOf = (at: number, today: number): string => {
@@ -409,7 +410,6 @@ export const register: Register = on => {
     const at = waiting.indexOf(one)
     if (at >= 0) waiting.splice(at, 1)
   }
-  const settling: Settling = { isDue: false }
   // A turn runs, or a reply queued from the pane is about to start one.
   const isTurnDue = () => asked.isRunning || waiting.some(one => one.isFromPane && one.isOver)
   const reminded = new Map<string, number>()
@@ -459,7 +459,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'strands' }, async $ => {
-    await settle($, settling)
+    await settle($)
     pane.title = titleOf(await read($, list))
     await $.ui.open({ id: PANE, title: pane.title })
 
@@ -493,7 +493,7 @@ export const register: Register = on => {
     await touch($, moved, 'agent')
     await backfill($)
     await enter($)
-    await settleWhenFree($, settling, isTurnDue())
+    if (!isTurnDue()) await settleUnlessTyping($, drafts)
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
@@ -592,7 +592,7 @@ export const register: Register = on => {
         await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
-      await settleWhenFree($, settling, isTurnDue())
+      if (!isTurnDue()) await settleUnlessTyping($, drafts)
     }
 
     return next(e)
@@ -680,8 +680,6 @@ export const register: Register = on => {
       }
 
       spent.add(entry)
-      // The turn this reply starts settles the order when it ends.
-      settling.isDue = false
       drafts.delete(key)
       const prompt = title === undefined ? text : `[${title}] ${text}`
       const remembered = remember(prompt, title === undefined ? undefined : key, true)
@@ -705,10 +703,8 @@ export const register: Register = on => {
     const change = (id: string, to: Partial<Strand>) =>
       update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
 
-    const toggle = async (id: string) => {
-      await update($, opened, now => (now.includes(id) ? now.filter(one => one !== id) : [...now, id]))
-      if (settling.isDue) await settleWhenFree($, settling, isTurnDue())
-    }
+    const toggle = (id: string) =>
+      update($, opened, now => (now.includes(id) ? now.filter(one => one !== id) : [...now, id]))
 
     const picture = (source: string, alt: string) =>
       Svg === undefined ? null : (
@@ -776,7 +772,7 @@ export const register: Register = on => {
             queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
           )
           await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
-          await settle($, settling)
+          await settle($)
         }}
       />,
     ]
@@ -909,7 +905,7 @@ export const register: Register = on => {
                 const picked = ORDERS.find(one => one.order === value)
                 if (picked === undefined) return
                 await update($, order, () => picked.order)
-                await settle($, settling)
+                await settle($)
               }}
             />
           </Box>

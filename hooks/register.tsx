@@ -781,7 +781,7 @@ export const register: Register = on => {
         onPress={async () => {
           void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: false })
-          await enter($, held)
+          await tidy($, boxes, false)
           await queue($, strand.id, false)
           await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
           await retitle($, pane)

@@ -408,6 +408,18 @@ test('a strand that closes while the person types keeps its slot, its controls a
   await ui.unmount()
 })
 
+test('a strand reopened from the closed list enters below the card typed in since the last drawing', async ($, on) => {
+  const { ui, update, order, fold } = await lineUp($, on)
+  await update({ id: 'c', done: true })
+  await ui.press({ key: 'history' })
+  await fold('c')
+  await fold('a')
+  await ui.input({ key: 'reply:a', text: 'half', kind: 'change' })
+  await ui.press({ key: 'reopen:c' })
+  expect(await order()).toBe('b a c')
+  await ui.unmount()
+})
+
 test('a reply queued behind a running turn holds the order until its own turn has ended', async ($, on) => {
   const { ui, order, fold, send } = await lineUp($, on)
   await $.prompt.submit({ text: 'what time is it?' })

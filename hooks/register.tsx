@@ -687,7 +687,7 @@ export const register: Register = on => {
       })
       write(key, [text, drafts.get(key) ?? ''].filter(one => one !== '').join(' '))
       const isClosed = (await update($, list, now => [...now])).some(one => one.id === key && one.isDone)
-      if (isClosed) await update($, history, () => true)
+      if (isClosed && !(await read($, places)).includes(key)) await update($, history, () => true)
       if (key !== NEW) await update($, opened, now => [...now.filter(one => one !== key), key])
       await renew(key)
     }

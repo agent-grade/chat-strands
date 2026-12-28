@@ -185,7 +185,7 @@ test('an answer that a clear overtakes leaves nothing behind', async ($, on) => 
 // Three strands that pull alike, so the one that moved last leads: c, b, a. The pane stays up, and `fold` works a card.
 const lineUp = async ($: Engine, on: On) => {
   const clock = mock.clock(on)
-  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.submit', (_, e) => ({ text: e.text, ...(e.text.endsWith('] no') ? { drop: 'refused' } : {}) }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -417,6 +417,20 @@ test('a strand reopened from the closed list enters below the card typed in sinc
   await ui.input({ key: 'reply:a', text: 'half', kind: 'change' })
   await ui.press({ key: 'reopen:c' })
   expect(await order()).toBe('b a c')
+  await ui.unmount()
+})
+
+test('a refused reply from a closed card that kept its slot leaves the closed list folded', async ($, on) => {
+  const { ui, update, order, fold, send } = await lineUp($, on)
+  await update({ id: 'z', title: 'Z', done: true })
+  await $.prompt.submit({ text: 'go on' })
+  await start($, 'go on')
+  await fold('b')
+  await ui.input({ key: 'reply:b', text: 'half', kind: 'change' })
+  await update({ id: 'b', done: true })
+  await send('b', 'no')
+  expect((await ui.findAll({ type: 'Input' })).map(one => one.props.value)).toContain('no')
+  expect(await order()).toBe('c b a')
   await ui.unmount()
 })
 

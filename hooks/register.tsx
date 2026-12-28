@@ -72,6 +72,10 @@ const reopened = atom({ plugin: 'chat-strands', key: 'reopened' } as const, [], 
 })
 const history = atom({ plugin: 'chat-strands', key: 'history' } as const, false)
 const order = atom({ plugin: 'chat-strands', key: 'order' } as const, 'pull')
+// The open strands in the order the pane shows them, which follows the sort only when it settles.
+const places = atom({ plugin: 'chat-strands', key: 'places' } as const, [], {
+  shape: 'places-1',
+})
 const drawn = atom({ plugin: 'chat-strands', key: 'drawn' } as const, 0)
 const compacted = atom({ plugin: 'chat-strands', key: 'compacted' } as const, 0)
 
@@ -216,6 +220,56 @@ const byPull =
   (a: Strand, b: Strand): number =>
     rank(b) - rank(a) || lastAt(marks, b.id) - lastAt(marks, a.id)
 
+const latestIn = (marks: Record<string, Touch[]>): number =>
+  Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
+
+const startAt = (marks: Record<string, Touch[]>, id: string): number =>
+  Math.min(...eventsOf(marks, id).map(mark => mark.at), latestIn(marks))
+
+const sortedOpen = (strands: Strand[], marks: Record<string, Touch[]>, by: Order): Strand[] => {
+  const open = strands.filter(one => !one.isDone)
+  if (by === 'started') return open.sort((a, b) => startAt(marks, b.id) - startAt(marks, a.id))
+  if (by === 'moved') return open.sort((a, b) => lastAt(marks, b.id) - lastAt(marks, a.id) || rank(b) - rank(a))
+
+  return open.sort(byPull(marks))
+}
+
+// The strands that have a place keep it; one without enters below the one it follows in the sort.
+const placed = (sorted: Strand[], ids: string[]): Strand[] => {
+  const next = ids.flatMap(id => sorted.filter(one => one.id === id))
+  sorted.forEach((one, at) => {
+    if (!next.includes(one)) next.splice(at === 0 ? 0 : next.indexOf(sorted[at - 1] as Strand) + 1, 0, one)
+  })
+
+  return next
+}
+
+const sortedNow = async ($: Engine): Promise<Strand[]> =>
+  sortedOpen(await read($, list), await read($, touches), await read($, order))
+
+// A new or reopened strand gets its place and a closed one loses it; no other moves.
+const enter = async ($: Engine) => {
+  const sorted = await sortedNow($)
+  await update($, places, now => placed(sorted, now).map(one => one.id))
+}
+
+type Settling = { isDue: boolean }
+
+// The pane takes the sort's order again.
+const settle = async ($: Engine, settling: Settling) => {
+  settling.isDue = false
+  const sorted = await sortedNow($)
+  await update($, places, () => sorted.map(one => one.id))
+}
+
+// The same, but not under the person's hand: with a turn to come or a card open it stays due.
+const settleWhenFree = async ($: Engine, settling: Settling, isTurnDue: boolean) => {
+  settling.isDue = true
+  const openedIds = await read($, opened)
+  const isCardOpen = (await read($, list)).some(one => !one.isDone && openedIds.includes(one.id))
+  if (!isTurnDue && !isCardOpen) await settle($, settling)
+}
+
 const movedOf = (at: number, today: number): string => {
   const [day, time] = [momentOf(at, today), clockOf(at)]
 
@@ -355,6 +409,9 @@ export const register: Register = on => {
     const at = waiting.indexOf(one)
     if (at >= 0) waiting.splice(at, 1)
   }
+  const settling: Settling = { isDue: false }
+  // A turn runs, or a reply queued from the pane is about to start one.
+  const isTurnDue = () => asked.isRunning || waiting.some(one => one.isFromPane && one.isOver)
   const reminded = new Map<string, number>()
   // The open-strands list the agent was last given, so a quiet stretch adds nothing.
   const given = { list: '' }
@@ -402,6 +459,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'strands' }, async $ => {
+    await settle($, settling)
     pane.title = titleOf(await read($, list))
     await $.ui.open({ id: PANE, title: pane.title })
 
@@ -434,6 +492,8 @@ export const register: Register = on => {
     await update($, opened, now => now.filter(id => !closing.includes(id)))
     await touch($, moved, 'agent')
     await backfill($)
+    await enter($)
+    await settleWhenFree($, settling, isTurnDue())
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
@@ -532,6 +592,7 @@ export const register: Register = on => {
         await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
+      await settleWhenFree($, settling, isTurnDue())
     }
 
     return next(e)
@@ -567,18 +628,10 @@ export const register: Register = on => {
     const marks = await read($, touches)
     const sortBy = await read($, order)
     const summary = await read($, compacted)
-    const latest = Math.max(0, ...Object.values(marks).flatMap(events => events.map(one => one.at)))
-    const startOf = (one: Strand) => Math.min(...eventsOf(marks, one.id).map(mark => mark.at), latest)
+    const latest = latestIn(marks)
+    const startOf = (one: Strand) => startAt(marks, one.id)
     const lastOf = (one: Strand) => lastAt(marks, one.id)
-    const open = strands
-      .filter(one => !one.isDone)
-      .sort(
-        sortBy === 'started'
-          ? (a, b) => startOf(b) - startOf(a)
-          : sortBy === 'moved'
-            ? (a, b) => lastOf(b) - lastOf(a) || rank(b) - rank(a)
-            : byPull(marks),
-      )
+    const open = placed(sortedOpen(strands, marks, sortBy), await read($, places))
     const isHistory = await read($, history)
     const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
     const cards = [...open, ...(isHistory ? gone : [])]
@@ -627,6 +680,8 @@ export const register: Register = on => {
       }
 
       spent.add(entry)
+      // The turn this reply starts settles the order when it ends.
+      settling.isDue = false
       drafts.delete(key)
       const prompt = title === undefined ? text : `[${title}] ${text}`
       const remembered = remember(prompt, title === undefined ? undefined : key, true)
@@ -650,8 +705,10 @@ export const register: Register = on => {
     const change = (id: string, to: Partial<Strand>) =>
       update($, list, now => now.map(one => (one.id === id ? { ...one, ...to } : one)))
 
-    const toggle = (id: string) =>
-      update($, opened, now => (now.includes(id) ? now.filter(one => one !== id) : [...now, id]))
+    const toggle = async (id: string) => {
+      await update($, opened, now => (now.includes(id) ? now.filter(one => one !== id) : [...now, id]))
+      if (settling.isDue) await settleWhenFree($, settling, isTurnDue())
+    }
 
     const picture = (source: string, alt: string) =>
       Svg === undefined ? null : (
@@ -690,6 +747,7 @@ export const register: Register = on => {
         onPress={async () => {
           void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: false })
+          await enter($)
           await queue($, strand.id, false)
           await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
           await retitle($, pane)
@@ -702,6 +760,7 @@ export const register: Register = on => {
         onPress={async () => {
           await update($, opened, now => now.filter(one => one !== strand.id))
           await change(strand.id, { isDone: true })
+          await enter($)
           await queue($, strand.id, true)
           await send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')
@@ -717,6 +776,7 @@ export const register: Register = on => {
             queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
           )
           await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
+          await settle($, settling)
         }}
       />,
     ]
@@ -845,9 +905,11 @@ export const register: Register = on => {
               key="order"
               options={ORDERS.map(one => ({ value: one.order, label: one.label }))}
               value={sortBy}
-              onSelect={value => {
+              onSelect={async value => {
                 const picked = ORDERS.find(one => one.order === value)
-                if (picked !== undefined) void update($, order, () => picked.order)
+                if (picked === undefined) return
+                await update($, order, () => picked.order)
+                await settle($, settling)
               }}
             />
           </Box>

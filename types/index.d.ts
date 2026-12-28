@@ -28,6 +28,7 @@ declare module 'claude-code' {
       reopened: Shaped<string[]>
       history: boolean
       order: Order
+      places: Shaped<string[]>
       drawn: number
       compacted: number
     }

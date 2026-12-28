@@ -56,7 +56,8 @@ How to read a row: on the timeline, a filled dot is something you said, a hollow
 one is the agent's. The three bars say how hard the strand pulls, from the
 agent's side. A hatched stretch is from before the conversation was compacted:
 the agent has it only as a summary. By default, strands that wait on you come
-first; **Order by** changes that.
+first; **Order by** changes that. Your reply never moves a card: the order is
+taken again when the agent's turn ends, and waits while a card is open.
 
 ## What it does on your machine
 

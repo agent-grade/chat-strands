@@ -277,6 +277,26 @@ test('a card open under the keyboard holds the order until the keyboard has left
   await ui.unmount()
 })
 
+test('a strand that opens while the person types enters below the open card, and goes to its place at the next settle', async ($, on) => {
+  const { ui, update, order, fold, keyboard } = await lineUp($, on)
+  await $.prompt.submit({ text: 'go on' })
+  await start($, 'go on')
+  await fold('b')
+  await ui.input({ key: 'reply:b', text: 'half', kind: 'change' })
+  await update({ id: 'd', title: 'D', note: 'set up', pull: 3 }, { id: 'e', title: 'E', note: 'set up', pull: 2 })
+  expect(await order()).toBe('c b d e a')
+  await end($, 'Done.')
+  expect(await order()).toBe('c b d e a')
+  await ui.input({ key: 'reply:b', text: '', kind: 'change' })
+  keyboard.isInPane = true
+  await update({ id: 'f', title: 'F', note: 'set up', pull: 3 })
+  expect(await order()).toBe('c b f d e a')
+  keyboard.isInPane = false
+  await update({ id: 'f', pull: 0 })
+  expect(await order()).toBe('d e c b a f')
+  await ui.unmount()
+})
+
 test('a reply queued behind a running turn holds the order until its own turn has ended', async ($, on) => {
   const { ui, order, fold, send } = await lineUp($, on)
   await $.prompt.submit({ text: 'what time is it?' })

@@ -234,11 +234,19 @@ const sortedOpen = (strands: Strand[], marks: Record<string, Touch[]>, by: Order
   return open.sort(byPull(marks))
 }
 
-// The strands that have a place keep it; one without enters below the one it follows in the sort.
-const placed = (sorted: Strand[], ids: string[]): Strand[] => {
+// The open cards under the person's hand: words not sent in them, or the keyboard in the pane.
+const heldOf = (strands: Strand[], openedIds: string[], drafts: Map<string, string>, hasKeyboard: boolean): string[] =>
+  strands
+    .filter(one => !one.isDone && openedIds.includes(one.id) && (hasKeyboard || (drafts.get(one.id) ?? '') !== ''))
+    .map(one => one.id)
+
+// The strands that have a place keep it; one without enters below the one it follows in the sort, and below the held cards.
+const placed = (sorted: Strand[], ids: string[], held: string[]): Strand[] => {
   const next = ids.flatMap(id => sorted.filter(one => one.id === id))
+  const floor = next.findLastIndex(one => held.includes(one.id)) + 1
   sorted.forEach((one, at) => {
-    if (!next.includes(one)) next.splice(at === 0 ? 0 : next.indexOf(sorted[at - 1] as Strand) + 1, 0, one)
+    const below = at === 0 ? 0 : next.indexOf(sorted[at - 1] as Strand) + 1
+    if (!next.includes(one)) next.splice(Math.max(below, floor), 0, one)
   })
 
   return next
@@ -247,10 +255,17 @@ const placed = (sorted: Strand[], ids: string[]): Strand[] => {
 const sortedNow = async ($: Engine): Promise<Strand[]> =>
   sortedOpen(await read($, list), await read($, touches), await read($, order))
 
+const heldNow = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>): Promise<string[]> => {
+  const panes = await $.ui.panes().catch(() => [])
+
+  return heldOf(await read($, list), await read($, opened), drafts, panes.some(one => one.id === PANE && one.isFocused))
+}
+
 // A new or reopened strand gets its place and a closed one loses it; no other moves.
-const enter = async ($: Engine) => {
+const enter = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
   const sorted = await sortedNow($)
-  await update($, places, now => placed(sorted, now).map(one => one.id))
+  const held = await heldNow($, drafts)
+  await update($, places, now => placed(sorted, now, held).map(one => one.id))
 }
 
 // The pane takes the sort's order again.
@@ -259,16 +274,10 @@ const settle = async ($: Engine) => {
   await update($, places, () => sorted.map(one => one.id))
 }
 
-// The same, but never under the person's hand: an open card with words not sent, or with the keyboard in the pane, leaves
-// it to the next time. A card that moves drops the keyboard, and the next words would land in the chat.
-const settleUnlessTyping = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
-  const openedIds = await read($, opened)
-  const panes = await $.ui.panes().catch(() => [])
-  const hasKeyboard = panes.some(one => one.id === PANE && one.isFocused)
-  const isTyping = (await read($, list)).some(
-    one => !one.isDone && openedIds.includes(one.id) && (hasKeyboard || (drafts.get(one.id) ?? '') !== ''),
-  )
-  if (!isTyping) await settle($)
+// The same, but a held card leaves it to the next time: one that moves drops the keyboard, and the next words would land
+// in the chat.
+const settleUnlessHeld = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>) => {
+  if ((await heldNow($, drafts)).length === 0) await settle($)
 }
 
 const movedOf = (at: number, today: number): string => {
@@ -492,8 +501,8 @@ export const register: Register = on => {
     await update($, opened, now => now.filter(id => !closing.includes(id)))
     await touch($, moved, 'agent')
     await backfill($)
-    await enter($)
-    if (!isTurnDue()) await settleUnlessTyping($, drafts)
+    await enter($, drafts)
+    if (!isTurnDue()) await settleUnlessHeld($, drafts)
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
@@ -592,7 +601,7 @@ export const register: Register = on => {
         await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
-      if (!isTurnDue()) await settleUnlessTyping($, drafts)
+      if (!isTurnDue()) await settleUnlessHeld($, drafts)
     }
 
     return next(e)
@@ -631,11 +640,12 @@ export const register: Register = on => {
     const latest = latestIn(marks)
     const startOf = (one: Strand) => startAt(marks, one.id)
     const lastOf = (one: Strand) => lastAt(marks, one.id)
-    const open = placed(sortedOpen(strands, marks, sortBy), await read($, places))
+    const openedIds = await read($, opened)
+    const held = heldOf(strands, openedIds, drafts, e.props.isFocused)
+    const open = placed(sortedOpen(strands, marks, sortBy), await read($, places), held)
     const isHistory = await read($, history)
     const gone = strands.filter(one => one.isDone).sort((a, b) => lastOf(b) - lastOf(a))
     const cards = [...open, ...(isHistory ? gone : [])]
-    const openedIds = await read($, opened)
     const shown = new Set(openedIds.filter(id => cards.some(one => one.id === id)))
     const from = Math.min(...cards.map(startOf), latest)
     const indent = Svg === undefined ? INDENT : 0
@@ -743,7 +753,7 @@ export const register: Register = on => {
         onPress={async () => {
           void send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await change(strand.id, { isDone: false })
-          await enter($)
+          await enter($, drafts)
           await queue($, strand.id, false)
           await touch($, [{ id: strand.id, text: 'reopened' }], 'person')
           await retitle($, pane)
@@ -756,7 +766,7 @@ export const register: Register = on => {
         onPress={async () => {
           await update($, opened, now => now.filter(one => one !== strand.id))
           await change(strand.id, { isDone: true })
-          await enter($)
+          await enter($, drafts)
           await queue($, strand.id, true)
           await send(field, strand.id, strand.title, drafts.get(strand.id) ?? '')
           await touch($, [{ id: strand.id, text: 'resolved' }], 'person')

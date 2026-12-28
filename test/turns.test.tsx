@@ -359,7 +359,7 @@ test('a strand that opens while the person types enters below the open card, and
   await ui.unmount()
 })
 
-test('a frame drawn before a new strand has its place shows it below the held card too', async ($, on) => {
+for (const isInTurn of [true, false]) test(`a frame drawn before a new strand has its place shows it below the held card too, ${isInTurn ? 'in a turn' : 'between turns'}`, async ($, on) => {
   const frames: string[] = []
   const seen: { order?: () => Promise<string> } = {}
   on('state.set', { plugin: 'chat-strands', key: 'places' }, async (_, e, next) => {
@@ -368,8 +368,10 @@ test('a frame drawn before a new strand has its place shows it below the held ca
     return next(e)
   })
   const { ui, update, order, fold } = await lineUp($, on)
-  await $.prompt.submit({ text: 'go on' })
-  await start($, 'go on')
+  if (isInTurn) {
+    await $.prompt.submit({ text: 'go on' })
+    await start($, 'go on')
+  }
   await fold('b')
   await ui.input({ key: 'reply:b', text: 'half', kind: 'change' })
   seen.order = order

@@ -282,8 +282,8 @@ const tidy = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, boxes: Boxes, i
   const panes = await $.ui.panes().catch(() => [])
   const held = heldOf(await read($, places), await read($, opened), boxes, panes.some(one => one.isFocused))
   if (isTime && held.length === 0) return settle($, boxes)
-  if (isTime) boxes.typed.clear()
   await enter($, held)
+  if (isTime) boxes.typed.clear()
 }
 
 const movedOf = (at: number, today: number): string => {

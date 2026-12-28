@@ -234,9 +234,12 @@ const sortedOpen = (strands: Strand[], marks: Record<string, Touch[]>, by: Order
   return open.sort(byPull(marks))
 }
 
-// The cards under the person's hand: open, with words not sent, or with the keyboard in the pane.
-const heldOf = (ids: string[], openedIds: string[], drafts: Map<string, string>, hasKeyboard: boolean): string[] =>
-  ids.filter(id => openedIds.includes(id) && (hasKeyboard || (drafts.get(id) ?? '') !== ''))
+// The words not sent yet, and the boxes typed in since the order last settled or was due to.
+type Boxes = { drafts: Map<string, string>; typed: Set<string> }
+
+// The cards under the person's hand: open, and with the keyboard in the pane or fresh words not sent.
+const heldOf = (ids: string[], openedIds: string[], { drafts, typed }: Boxes, hasKeyboard: boolean): string[] =>
+  ids.filter(id => openedIds.includes(id) && (hasKeyboard || (typed.has(id) && (drafts.get(id) ?? '') !== '')))
 
 // The strands that have a place keep it; one without enters below the one it follows in the sort, and below the held cards.
 const placed = (strands: Strand[], sorted: Strand[], ids: string[], held: string[]): Strand[] => {
@@ -267,17 +270,20 @@ const enter = async ($: Engine, held: string[]) => {
 }
 
 // The pane takes the sort's order again.
-const settle = async ($: Engine) => {
+const settle = async ($: Engine, boxes: Boxes) => {
+  boxes.typed.clear()
   const sorted = sortedOpen(await read($, list), await read($, touches), await read($, order))
   await arrange($, () => sorted.map(one => one.id))
 }
 
 // Settles if it is time to, but a held card leaves that to the next time: with a change above it, or a move of its own, it
 // drops the keyboard, and the next words would land in the chat.
-const tidy = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, drafts: Map<string, string>, isTime: boolean) => {
+const tidy = async ($: Engine & Pick<CoreEngineInterface, 'ui'>, boxes: Boxes, isTime: boolean) => {
   const panes = await $.ui.panes().catch(() => [])
-  const held = heldOf(await read($, places), await read($, opened), drafts, panes.some(one => one.isFocused))
-  await (isTime && held.length === 0 ? settle($) : enter($, held))
+  const held = heldOf(await read($, places), await read($, opened), boxes, panes.some(one => one.isFocused))
+  if (isTime && held.length === 0) return settle($, boxes)
+  if (isTime) boxes.typed.clear()
+  await enter($, held)
 }
 
 const movedOf = (at: number, today: number): string => {
@@ -398,7 +404,12 @@ const doneByPerson = async ($: Parameters<typeof read>[0]) => {
 }
 
 export const register: Register = on => {
-  const drafts = new Map<string, string>()
+  const boxes: Boxes = { drafts: new Map(), typed: new Set() }
+  const { drafts } = boxes
+  const write = (key: string, text: string) => {
+    drafts.set(key, text)
+    boxes.typed.add(key)
+  }
   const sent = new Map<string, number>()
   const spent = new Set<string>()
   const day: { drawn?: string; timer?: { cancel: () => void } } = {}
@@ -468,7 +479,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'strands' }, async $ => {
-    await settle($)
+    await settle($, boxes)
     pane.title = titleOf(await read($, list))
     await $.ui.open({ id: PANE, title: pane.title })
 
@@ -499,7 +510,7 @@ export const register: Register = on => {
     if (changes.some(change => change.id === asked.id)) asked.isTouched = true
     await touch($, moved, 'agent')
     await backfill($)
-    await tidy($, drafts, !isTurnDue())
+    await tidy($, boxes, !isTurnDue())
     await retitle($, pane)
     const open = strands.filter(one => !one.isDone)
     const pinned = open.filter(one => one.isPinned).map(one => one.title)
@@ -598,7 +609,7 @@ export const register: Register = on => {
         await touch($, [{ id, text }], 'agent', true)
         await update($, list, now => now.map(one => (one.id === id ? { ...one, note: cut(clean(text), TEXT_CHARS) } : one)))
       }
-      await tidy($, drafts, !isTurnDue())
+      await tidy($, boxes, !isTurnDue())
     }
 
     return next(e)
@@ -639,7 +650,7 @@ export const register: Register = on => {
     const lastOf = (one: Strand) => lastAt(marks, one.id)
     const openedIds = await read($, opened)
     const ids = await read($, places)
-    const held = heldOf(ids, openedIds, drafts, e.props.isFocused)
+    const held = heldOf(ids, openedIds, boxes, e.props.isFocused)
     const open = sortedOpen(strands, marks, sortBy)
     const listed = placed(strands, open, ids, held)
     const isHistory = await read($, history)
@@ -672,7 +683,7 @@ export const register: Register = on => {
 
         return at < 0 ? now : { ...now, [key]: marks.toSpliced(at, 1) }
       })
-      drafts.set(key, [text, drafts.get(key) ?? ''].filter(one => one !== '').join(' '))
+      write(key, [text, drafts.get(key) ?? ''].filter(one => one !== '').join(' '))
       const isClosed = (await update($, list, now => [...now])).some(one => one.id === key && one.isDone)
       if (isClosed) await update($, history, () => true)
       if (key !== NEW) await update($, opened, now => [...now.filter(one => one !== key), key])
@@ -740,7 +751,7 @@ export const register: Register = on => {
         placeholder="Reply in this strand"
         submitLabel="send"
         value={drafts.get(strand.id) ?? ''}
-        onInput={value => void drafts.set(strand.id, value)}
+        onInput={value => write(strand.id, value)}
         onSubmit={value => void send(field, strand.id, strand.title, value)}
       />
     )
@@ -755,7 +766,7 @@ export const register: Register = on => {
             queued === undefined ? { ...rest, [strand.id]: !strand.isPinned } : rest,
           )
           await touch($, [{ id: strand.id, text: strand.isPinned ? 'unpinned' : 'pinned' }], 'person')
-          await settle($)
+          await settle($, boxes)
         }}
       />
     )
@@ -919,7 +930,7 @@ export const register: Register = on => {
                 const picked = ORDERS.find(one => one.order === value)
                 if (picked === undefined) return
                 await update($, order, () => picked.order)
-                await settle($)
+                await settle($, boxes)
               }}
             />
           </Box>
@@ -954,7 +965,7 @@ export const register: Register = on => {
             placeholder="A new thought, in no strand"
             submitLabel="send"
             value={drafts.get(NEW) ?? ''}
-            onInput={value => void drafts.set(NEW, value)}
+            onInput={value => write(NEW, value)}
             onSubmit={value => void send(newField, NEW, undefined, value)}
           />
         </Box>

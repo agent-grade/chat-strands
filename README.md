@@ -57,9 +57,10 @@ one is the agent's. The three bars say how hard the strand pulls, from the
 agent's side. A hatched stretch is from before the conversation was compacted:
 the agent has it only as a summary. By default, strands that wait on you come
 first; **Order by** changes that. Your reply never moves a card: the order is
-taken again when the agent's turn ends, never while you are typing in an open
-card. A strand that opens while you type enters below that card, and one that
-closes keeps its slot.
+taken again when the agent's turn ends. An open card holds it while the keyboard
+is in the pane, and for one more turn when you typed in it and did not send. A
+strand that opens meanwhile enters below that card, and one that closes keeps
+its slot.
 
 ## What it does on your machine
 

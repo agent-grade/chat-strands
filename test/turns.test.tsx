@@ -247,7 +247,6 @@ test('words not sent yet in an open card hold the order, and neither deleting th
   await start($, '[A] go on')
   await type('and al')
   await end($, 'Done.')
-  await update({ id: 'b', note: 'moved' })
   expect(await order()).toBe('c b a')
   expect((await ui.find({ key: 'reply:a:1' }))?.props.value).toBe('and al')
   await type('')
@@ -256,10 +255,33 @@ test('words not sent yet in an open card hold the order, and neither deleting th
   await fold('a')
   expect(await order()).toBe('c b a')
 
-  await update({ id: 'c', note: 'still set up' })
-  expect(await order()).toBe('c b a')
-  await update({ id: 'b', note: 'moved again' })
-  expect(await order()).toBe('b c a')
+  await update({ id: 'b', note: 'moved' })
+  expect(await order()).toBe('b a c')
+  await ui.unmount()
+})
+
+test('words left alone in an open card hold the order once, and hold it again once more are typed', async ($, on) => {
+  const { ui, update, order, fold } = await lineUp($, on)
+  const type = (text: string) => ui.input({ key: 'reply:c', text, kind: 'change' })
+  const turn = async (id: string) => {
+    await $.prompt.submit({ text: 'go on' })
+    await start($, 'go on')
+    await update({ id, note: `moved at ${await order()}` })
+    await end($, 'Done.')
+
+    return order()
+  }
+  await fold('c')
+  await type('half')
+  expect(await turn('a')).toBe('c b a')
+  expect(await turn('a')).toBe('a c b')
+  expect((await ui.find({ key: 'reply:c' }))?.props.value).toBe('half')
+  await type('half a thou')
+  expect(await turn('b')).toBe('a c b')
+  await type('half a thought')
+  await ui.press({ key: 'pin:c' })
+  await ui.press({ key: 'pin:c' })
+  expect(await turn('a')).toBe('a b c')
   await ui.unmount()
 })
 

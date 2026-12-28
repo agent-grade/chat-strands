@@ -61,9 +61,11 @@ By default, strands that wait on you come first; **Order by** changes that. Your
 reply never moves an open strand: the order is taken again when the agent's turn
 ends and no reply from the pane is still in the queue. Two things put that off
 while a card is open: the keyboard being in the pane, and words you typed in the
-card and did not send, though these only once, until you type there again. A
-strand that opens meanwhile enters below the open card, and one that closes keeps
-its slot. **Pin**, **Order by** and `/strands` take the order again at once.
+card and did not send, though these only once, until you type there again. The
+new order then waits for the end of the next turn, or for **Pin**, **Order by** or
+`/strands`, which take it at once; leaving the pane or folding the card does not
+bring it. A strand that opens meanwhile enters below the open card, and one that
+closes keeps its slot.
 
 ## What it does on your machine
 
